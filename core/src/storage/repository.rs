@@ -204,8 +204,9 @@ impl Repository {
                 &sync_run.workflow_id,
                 &sync_run.activation_id,
                 status_json,
-                sync_run.rows_processed,
-                sync_run.rows_failed,
+                // SQLite integers are i64; rusqlite 0.43 dropped u64 ToSql.
+                i64::try_from(sync_run.rows_processed).unwrap_or(i64::MAX),
+                i64::try_from(sync_run.rows_failed).unwrap_or(i64::MAX),
                 sync_run.started_at.to_rfc3339(),
                 sync_run.completed_at.map(|t| t.to_rfc3339()),
                 &sync_run.error_message,
@@ -322,8 +323,8 @@ impl Repository {
             .map_err(|_| crate::Error::StorageError("Failed to acquire lock".to_string()))?;
 
         let mut stmt = conn.prepare("SELECT COUNT(*) FROM workflows")?;
-        let count: u64 = stmt.query_row([], |row| row.get(0))?;
-        Ok(count)
+        let count: i64 = stmt.query_row([], |row| row.get(0))?;
+        Ok(u64::try_from(count).unwrap_or(0))
     }
 }
 

@@ -17,7 +17,7 @@ use std::collections::HashMap;
 /// What Activation does NOT do:
 /// ✗ Create audiences (that's ClusterAudienceKit)
 /// ✗ Validate data (that's StatGuardian)
-/// ✗ Define customer journeys (that's PyCustomerJourney)
+/// ✗ Define customer journeys (an external journey/engagement tool; none in this stack)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Activation {
     pub id: String,

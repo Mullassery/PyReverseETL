@@ -475,7 +475,13 @@ mod tests {
             "extra_headers".to_string(),
             json!({"x-voxora-signature": "v1=deadbeef", "x-trace": "evt_1"}),
         );
-        let adapter = WebhookAdapter::new(&config, AuthMethod::Bearer { token: "t".to_string() }).unwrap();
+        let adapter = WebhookAdapter::new(
+            &config,
+            AuthMethod::Bearer {
+                token: "t".to_string(),
+            },
+        )
+        .unwrap();
 
         let entity = Entity::new(crate::entity::EntityType::Customer, "id", "cust_2")
             .add_attribute("body", json!("signed-at-enqueue-time"));
@@ -494,11 +500,13 @@ mod tests {
     fn extra_headers_reject_non_string_values() {
         let mut config = HashMap::new();
         config.insert("url".to_string(), json!("https://example.com/webhook"));
-        config.insert(
-            "extra_headers".to_string(),
-            json!({"x-bad": 42}),
+        config.insert("extra_headers".to_string(), json!({"x-bad": 42}));
+        let result = WebhookAdapter::new(
+            &config,
+            AuthMethod::Bearer {
+                token: "t".to_string(),
+            },
         );
-        let result = WebhookAdapter::new(&config, AuthMethod::Bearer { token: "t".to_string() });
         assert!(result.is_err());
     }
 

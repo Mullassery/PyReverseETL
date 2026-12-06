@@ -14,6 +14,29 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-07
+
+### Security
+- Postgres and MySQL destinations interpolated record keys into the INSERT
+  column list without validation, so a source column named like
+  `a"); DROP TABLE ...` reached the SQL text. Record keys are now validated
+  with the same identifier rule as the configured table and upsert key.
+- sqlx 0.8 -> 0.9 (its new dynamic-SQL check surfaced the issue above; vetted
+  queries are wrapped in `AssertSqlSafe`). sqlx 0.9 makes `rsa` opt-in, which
+  removes RUSTSEC-2023-0071 from the graph.
+- rusqlite 0.32 -> 0.43 (bundled SQLite via libsqlite3-sys 0.40, RUSTSEC-2026-0459),
+  cookie 0.18.3 (RUSTSEC-2026-0594), url 2.5.9 (RUSTSEC-2026-0592),
+  libz-sys 1.1.33 (RUSTSEC-2026-0418, RUSTSEC-2026-0544). `cargo audit` is clean
+  apart from the documented RUSTSEC-2026-0387 ignore, in both CI and audit.yml.
+
+### Changed
+- Docs no longer point journey orchestration at a "PyCustomerJourney" repo that
+  does not exist; journeys belong to an external tool.
+- README explains how Squid re-runs are counted (replays count as written,
+  changed allowlisted fields fail with a 409 conflict).
+
+## [3.6.0]
+
 ### Added
 - `WebhookConnector` Python destination (`pyreverseetl.connectors`): real
   webhook delivery for the Python plugin path (`run_with_connector`) with

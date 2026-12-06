@@ -226,46 +226,59 @@ async fn execute_with_records(
         Vec::new()
     };
 
-    let (rows_written, rows_failed, rows_skipped_idempotent, rows_dead_lettered, dry_run_preview, destination_node) =
-        if options.dry_run {
-            let preview = compliant_records
-                .iter()
-                .map(|r| r.data.to_string())
-                .collect();
-            (0, 0, 0, 0, preview, None)
-        } else {
-            let (written, failed_count, skipped, failed, node) = write_to_destination(
-                &destination,
-                &compliant_records,
-                options.idempotency_store_path.as_deref(),
-            )
-            .await?;
+    let (
+        rows_written,
+        rows_failed,
+        rows_skipped_idempotent,
+        rows_dead_lettered,
+        dry_run_preview,
+        destination_node,
+    ) = if options.dry_run {
+        let preview = compliant_records
+            .iter()
+            .map(|r| r.data.to_string())
+            .collect();
+        (0, 0, 0, 0, preview, None)
+    } else {
+        let (written, failed_count, skipped, failed, node) = write_to_destination(
+            &destination,
+            &compliant_records,
+            options.idempotency_store_path.as_deref(),
+        )
+        .await?;
 
-            // Quarantine real per-record failures for deliberate re-drive.
-            // Only records whose individual rejection was observed are
-            // persisted (the adapter path); batch connectors report an
-            // aggregate failure count but not which rows, so they don't
-            // contribute here.
-            let mut dead_lettered = 0u64;
-            if let Some(dlq_path) = &options.dlq_store_path {
-                if !failed.is_empty() {
-                    let dlq = DeadLetterQueue::open(dlq_path)?;
-                    let destination_key = destination_schema_key(&destination);
-                    for (record, reason) in &failed {
-                        dlq.record(
-                            &run_id,
-                            &destination_key,
-                            &record.id,
-                            reason,
-                            &record.data.to_string(),
-                        )?;
-                        dead_lettered += 1;
-                    }
+        // Quarantine real per-record failures for deliberate re-drive.
+        // Only records whose individual rejection was observed are
+        // persisted (the adapter path); batch connectors report an
+        // aggregate failure count but not which rows, so they don't
+        // contribute here.
+        let mut dead_lettered = 0u64;
+        if let Some(dlq_path) = &options.dlq_store_path {
+            if !failed.is_empty() {
+                let dlq = DeadLetterQueue::open(dlq_path)?;
+                let destination_key = destination_schema_key(&destination);
+                for (record, reason) in &failed {
+                    dlq.record(
+                        &run_id,
+                        &destination_key,
+                        &record.id,
+                        reason,
+                        &record.data.to_string(),
+                    )?;
+                    dead_lettered += 1;
                 }
             }
+        }
 
-            (written, failed_count, skipped, dead_lettered, Vec::new(), Some(node))
-        };
+        (
+            written,
+            failed_count,
+            skipped,
+            dead_lettered,
+            Vec::new(),
+            Some(node),
+        )
+    };
 
     let completed_at = Utc::now();
     if let Some(destination_node) = destination_node {
@@ -687,55 +700,57 @@ async fn write_via_adapter(
     idempotency_store_path: Option<PathBuf>,
     destination_key: String,
 ) -> crate::Result<(u64, u64, Vec<(ConnRecord, String)>)> {
-    tokio::task::spawn_blocking(move || -> crate::Result<(u64, u64, Vec<(ConnRecord, String)>)> {
-        let adapter = AdapterFactory::create_adapter(adapter_type, &config, &auth)?;
-        let ledger = idempotency_store_path
-            .as_deref()
-            .map(IdempotencyLedger::open)
-            .transpose()?;
+    tokio::task::spawn_blocking(
+        move || -> crate::Result<(u64, u64, Vec<(ConnRecord, String)>)> {
+            let adapter = AdapterFactory::create_adapter(adapter_type, &config, &auth)?;
+            let ledger = idempotency_store_path
+                .as_deref()
+                .map(IdempotencyLedger::open)
+                .transpose()?;
 
-        let mut written = 0u64;
-        let mut skipped = 0u64;
-        // Records the destination rejected, with the reason, captured so a
-        // caller can quarantine them (DLQ) rather than only seeing a count.
-        let mut failed: Vec<(ConnRecord, String)> = Vec::new();
-        for record in &records {
-            if let Some(ledger) = &ledger {
-                let hash = idempotency::content_hash(&record.data);
-                if ledger.already_synced(&destination_key, &record.id, &hash)? {
-                    skipped += 1;
-                    continue;
-                }
-                let entity = record_to_entity(record);
-                match adapter.upsert(&entity, &[]) {
-                    Ok(result) if result.success => {
-                        ledger.mark_synced(&destination_key, &record.id, &hash)?;
-                        written += 1;
+            let mut written = 0u64;
+            let mut skipped = 0u64;
+            // Records the destination rejected, with the reason, captured so a
+            // caller can quarantine them (DLQ) rather than only seeing a count.
+            let mut failed: Vec<(ConnRecord, String)> = Vec::new();
+            for record in &records {
+                if let Some(ledger) = &ledger {
+                    let hash = idempotency::content_hash(&record.data);
+                    if ledger.already_synced(&destination_key, &record.id, &hash)? {
+                        skipped += 1;
+                        continue;
                     }
-                    Ok(result) => {
-                        let reason = result
-                            .error_message
-                            .unwrap_or_else(|| "destination rejected record".to_string());
-                        failed.push((record.clone(), reason));
+                    let entity = record_to_entity(record);
+                    match adapter.upsert(&entity, &[]) {
+                        Ok(result) if result.success => {
+                            ledger.mark_synced(&destination_key, &record.id, &hash)?;
+                            written += 1;
+                        }
+                        Ok(result) => {
+                            let reason = result
+                                .error_message
+                                .unwrap_or_else(|| "destination rejected record".to_string());
+                            failed.push((record.clone(), reason));
+                        }
+                        Err(e) => failed.push((record.clone(), e.to_string())),
                     }
-                    Err(e) => failed.push((record.clone(), e.to_string())),
-                }
-            } else {
-                let entity = record_to_entity(record);
-                match adapter.upsert(&entity, &[]) {
-                    Ok(result) if result.success => written += 1,
-                    Ok(result) => {
-                        let reason = result
-                            .error_message
-                            .unwrap_or_else(|| "destination rejected record".to_string());
-                        failed.push((record.clone(), reason));
+                } else {
+                    let entity = record_to_entity(record);
+                    match adapter.upsert(&entity, &[]) {
+                        Ok(result) if result.success => written += 1,
+                        Ok(result) => {
+                            let reason = result
+                                .error_message
+                                .unwrap_or_else(|| "destination rejected record".to_string());
+                            failed.push((record.clone(), reason));
+                        }
+                        Err(e) => failed.push((record.clone(), e.to_string())),
                     }
-                    Err(e) => failed.push((record.clone(), e.to_string())),
                 }
             }
-        }
-        Ok((written, skipped, failed))
-    })
+            Ok((written, skipped, failed))
+        },
+    )
     .await
     .map_err(|e| crate::Error::Internal(format!("destination adapter task panicked: {e}")))?
 }

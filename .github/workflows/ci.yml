@@ -55,9 +55,11 @@ jobs:
       - name: Audit Rust dependencies
         # Fails the build if any dependency carries a known vulnerability,
         # so new advisories can't ship unnoticed (see PVT-007).
+        # Same ignore list as audit.yml: RUSTSEC-2026-0387 (crypto-bigint via
+        # aws-sigv4) has no compatible upgrade yet.
         run: |
-          cargo install cargo-audit
-          cargo audit
+          cargo install cargo-audit --locked
+          cargo audit --ignore RUSTSEC-2026-0387
 
   python-tests:
     name: Python Tests (Python ${{ matrix.python-version }})

@@ -87,7 +87,14 @@ impl DeadLetterQueue {
             "INSERT INTO dead_letters
                 (run_id, destination_key, record_id, reason, payload, failed_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![run_id, destination_key, record_id, reason, payload, failed_at],
+            params![
+                run_id,
+                destination_key,
+                record_id,
+                reason,
+                payload,
+                failed_at
+            ],
         )?;
         Ok(())
     }
@@ -119,7 +126,8 @@ impl DeadLetterQueue {
     /// Total number of quarantined records across every run.
     pub fn count(&self) -> crate::Result<u64> {
         let conn = self.conn.lock().unwrap();
-        let count: i64 = conn.query_row("SELECT COUNT(*) FROM dead_letters", [], |row| row.get(0))?;
+        let count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM dead_letters", [], |row| row.get(0))?;
         Ok(count as u64)
     }
 }

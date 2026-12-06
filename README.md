@@ -98,7 +98,7 @@ repeated here to avoid implying vendor endorsement.
 
 ## Project status
 
-**Beta.** Version 3.5.3. The Postgres/MySQL/S3/webhook paths are real and verified against
+**Beta.** Version 3.6.1. The Postgres/MySQL/S3/webhook paths are real and verified against
 real services; the `web` source connector (MudFish-backed site crawling) is implemented
 and unit-tested but not yet exercised end-to-end against a live site; the CRM/marketing
 adapters are real but mock-verified only; several
@@ -369,6 +369,14 @@ The field allowlist is intentionally small: people forward `first_name`,
 forward `name` and `domain`. Other source columns are not sent. Standard
 Squid object creates are create-only, so a changed source record needs an
 explicit update workflow rather than being silently re-created.
+
+How a re-run is counted: a record whose allowlisted fields are unchanged is a
+replay (Squid returns the stored response) and counts in `rows_written`, though
+nothing new was written. A record whose allowlisted fields changed gets a
+`409` idempotency conflict and counts in `rows_failed`. A change only to columns
+outside the allowlist is not sent at all, so it replays too. Until
+PyReverseETL has an update path, push changes to existing records through
+Squid's own API. A fresh `idempotency_key_prefix` would create duplicates.
 
 ### Reliability features
 

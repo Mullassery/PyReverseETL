@@ -340,7 +340,7 @@ impl SourceConnector for MySQLConnector {
     async fn read_all(&self) -> crate::Result<Vec<Record>> {
         let pool = self.pool().await?;
         let query = format!("SELECT * FROM `{}`", self.config.table);
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .fetch_all(pool)
             .await
             .map_err(|e| crate::Error::ConnectorError(format!("read_all failed: {e}")))?;
@@ -350,7 +350,7 @@ impl SourceConnector for MySQLConnector {
     async fn read_batch(&self, offset: u64, limit: u64) -> crate::Result<Vec<Record>> {
         let pool = self.pool().await?;
         let query = format!("SELECT * FROM `{}` LIMIT ? OFFSET ?", self.config.table);
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(limit)
             .bind(offset)
             .fetch_all(pool)
@@ -370,7 +370,7 @@ impl SourceConnector for MySQLConnector {
             "SELECT * FROM `{}` WHERE `{}` > ? ORDER BY `{}`",
             self.config.table, column, column
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(last_value)
             .fetch_all(pool)
             .await
@@ -427,6 +427,13 @@ impl DestinationConnector for MySQLConnector {
             if columns.is_empty() {
                 continue;
             }
+            // Column names come from record keys, i.e. from source data, and
+            // are interpolated into the INSERT. Validate them like the
+            // configured identifiers so a key such as `a"); DROP ...` can
+            // never reach the SQL text.
+            for (column, _) in &columns {
+                crate::connectors::validate_sql_identifier(column)?;
+            }
 
             let col_list = columns
                 .iter()
@@ -452,7 +459,7 @@ impl DestinationConnector for MySQLConnector {
                 }
             }
 
-            let mut q = sqlx::query(&query);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(query.as_str()));
             for (_, value) in &columns {
                 q = match value {
                     ColumnValue::Bool(b) => q.bind(*b),
@@ -578,17 +585,20 @@ mod tests {
         let connector = MySQLConnector::new(config.clone());
         let pool = connector.pool().await.expect("connect to test mysql");
 
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE TABLE IF NOT EXISTS `{}` (id INT PRIMARY KEY, name VARCHAR(255), ltv DOUBLE)",
             config.table
-        ))
+        )))
         .execute(pool)
         .await
         .unwrap();
-        sqlx::query(&format!("DELETE FROM `{}`", config.table))
-            .execute(pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM `{}`",
+            config.table
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
 
         let records: Vec<Record> = (0..5)
             .map(|i| Record {
@@ -632,9 +642,12 @@ mod tests {
         let customer_2 = read_back.iter().find(|r| r.data["id"] == json!(2)).unwrap();
         assert_eq!(customer_2.data["name"], json!("Updated Customer"));
 
-        sqlx::query(&format!("DROP TABLE `{}`", config.table))
-            .execute(pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP TABLE `{}`",
+            config.table
+        )))
+        .execute(pool)
+        .await
+        .unwrap();
     }
 }

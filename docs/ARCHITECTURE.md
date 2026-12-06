@@ -45,7 +45,7 @@ These belong to other products:
 
 **Our role:** Activate audiences once they exist.
 
-### ❌ Journey Orchestration (PyCustomerJourney)
+### ❌ Journey Orchestration (external tool; no Mullassery repo owns this)
 - Customer journey definition
 - Multi-step workflows
 - Journey state management
@@ -167,16 +167,12 @@ Audience {
 }
 ```
 
-### With PyCustomerJourney
+### With a journey / engagement tool
 
-```rust
-// PyReverseETL activates customers into journey system
-sync_to_destination(
-    entity_id="cust_123",
-    destination_type="PyCustomerJourney",
-    payload=json!({"enter_journey": "upsell_flow"}),
-)?;
-```
+No Mullassery repo orchestrates journeys. To enter customers into an external
+journey tool, sync to it like any other destination, typically with the Python
+`WebhookConnector` (`url`, `max_attempts`, `dead_letter_path`, and
+`signature_header` + `signature_field` for producer-signed payloads).
 
 ### With PyStreamMCP (Query Optimization & Context Discovery)
 

@@ -38,11 +38,10 @@ jobs:
         run: cargo install cargo-audit --locked
       - name: Run cargo audit
         # RUSTSEC-2026-0387 (crypto-bigint, transitive via aws-sigv4 /
-        # elliptic-curve) and RUSTSEC-2023-0071 (rsa, transitive via
-        # sqlx-mysql) have no compatible upgrade in the current dependency
-        # graph. Both are tracked here so the audit stays useful for
-        # everything else; re-check after the next aws-sdk/sqlx bump.
-        run: cargo audit --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2023-0071
+        # elliptic-curve) has no compatible upgrade in the current dependency
+        # graph; re-check after the next aws-sdk bump. (RUSTSEC-2023-0071,
+        # rsa via sqlx-mysql, is gone: sqlx 0.9 makes rsa an opt-in feature.)
+        run: cargo audit --ignore RUSTSEC-2026-0387
 
   pip-audit:
     name: pip-audit (Python advisories)

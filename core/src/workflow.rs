@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 /// What Workflow does NOT do:
 /// ✗ Validate source data (that's StatGuardian)
 /// ✗ Create audiences (that's ClusterAudienceKit)
-/// ✗ Define journeys (that's PyCustomerJourney)
+/// ✗ Define journeys (an external journey/engagement tool; none in this stack)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Workflow {
     pub id: String,
