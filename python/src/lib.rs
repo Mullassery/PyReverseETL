@@ -522,6 +522,12 @@ pub struct PySyncResult {
     /// (webhook/salesforce/hubspot/marketo) when a DLQ path is set.
     #[pyo3(get)]
     pub rows_dead_lettered: u64,
+    /// Records suppressed by the consent re-check (`consent_policy`).
+    #[pyo3(get)]
+    pub rows_suppressed_consent: u64,
+    /// Suppression counts by reason, e.g. `consent:DENY:withdrawn`.
+    #[pyo3(get)]
+    pub consent_suppressions: std::collections::BTreeMap<String, u64>,
 }
 
 /// Run a real sync: read from `source_type`/`source_config` (JSON string),
@@ -549,8 +555,13 @@ pub struct PySyncResult {
 /// re-driven deliberately instead of re-running the whole sync -- see
 /// `PySyncResult.rows_dead_lettered`. Only applies to the adapter-based
 /// destinations.
+/// With `consent_policy` set (JSON: `{"purpose", "vendor", "column",
+/// "current_policy_version", "require_vendor_consent"}`), each record's
+/// `consent.v1` record is re-evaluated immediately before export; records
+/// not permitted are suppressed (and quarantined in the DLQ when configured)
+/// -- see `PySyncResult.rows_suppressed_consent`.
 #[pyfunction]
-#[pyo3(signature = (source_type, source_config, destination_type, destination_config, limit=None, compliance_rules=None, dry_run=false, schema_store_path=None, idempotency_store_path=None, dlq_store_path=None))]
+#[pyo3(signature = (source_type, source_config, destination_type, destination_config, limit=None, compliance_rules=None, dry_run=false, schema_store_path=None, idempotency_store_path=None, dlq_store_path=None, consent_policy=None))]
 pub fn run_sync(
     source_type: &str,
     source_config: &str,
@@ -562,7 +573,15 @@ pub fn run_sync(
     schema_store_path: Option<&str>,
     idempotency_store_path: Option<&str>,
     dlq_store_path: Option<&str>,
+    consent_policy: Option<&str>,
 ) -> PyResult<PySyncResult> {
+    let consent = match consent_policy {
+        Some(raw) => Some(
+            pyreverseetl_core::consent::ConsentPolicy::from_json(&parse_json(raw)?)
+                .map_err(pyo3::exceptions::PyValueError::new_err)?,
+        ),
+        None => None,
+    };
     let source_cfg_value = parse_json(source_config)?;
     let dest_cfg_value = parse_json(destination_config)?;
 
@@ -577,6 +596,7 @@ pub fn run_sync(
         schema_store_path: schema_store_path.map(std::path::PathBuf::from),
         idempotency_store_path: idempotency_store_path.map(std::path::PathBuf::from),
         dlq_store_path: dlq_store_path.map(std::path::PathBuf::from),
+        consent,
     };
 
     let runtime = tokio::runtime::Runtime::new().map_err(py_err)?;
@@ -596,6 +616,8 @@ pub fn run_sync(
         schema_changes: result.schema_changes,
         rows_skipped_idempotent: result.rows_skipped_idempotent,
         rows_dead_lettered: result.rows_dead_lettered,
+        rows_suppressed_consent: result.rows_suppressed_consent,
+        consent_suppressions: result.consent_suppressions,
         dry_run: result.dry_run,
         dry_run_preview: result.dry_run_preview,
     })

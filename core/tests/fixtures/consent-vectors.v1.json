@@ -1,0 +1,2507 @@
+{
+  "cases": [
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "granted"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "granted purpose, granted vendor",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": null,
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "granted"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "granted purpose, no destination",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "warehouse",
+      "expect": {
+        "outcome": "DENY",
+        "reason": "purpose_denied"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "denied purpose",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "personalization",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": null,
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "purpose_not_collected"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "purpose not collected",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "marketing_email",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "no_record"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "no record",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": null
+    },
+    {
+      "destination": "meta_capi",
+      "expect": {
+        "outcome": "DENY",
+        "reason": "vendor_denied"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "vendor denied though purpose granted",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "advertising",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "tiktok",
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "vendor_not_collected"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "vendor not collected",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "advertising",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "tiktok",
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "granted"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "vendor not collected, vendor consent not required",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": false
+      },
+      "purpose": "advertising",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "meta_capi",
+      "expect": {
+        "outcome": "DENY",
+        "reason": "vendor_denied"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "analytics allowed does not allow advertising to meta",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "advertising",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "posthog",
+      "expect": {
+        "outcome": "DENY",
+        "reason": "purpose_not_served_by_destination"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "destination does not serve purpose",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "advertising",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "unlisted_pixel",
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "unknown_destination"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "unknown destination",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": null,
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "unknown_purpose"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "unknown purpose",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "astrology",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "DENY",
+        "reason": "withdrawn"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "withdrawn record",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "withdrawn",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        },
+        "withdrawn_at": "2026-12-05T10:00:00Z"
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "REQUIRE_REVALIDATION",
+        "reason": "expired"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "expired by status",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "expired",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "REQUIRE_REVALIDATION",
+        "reason": "expired"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "expired by expires_at",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "expires_at": "2026-12-06T00:00:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "REQUIRE_REVALIDATION",
+        "reason": "invalidated"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "invalidated",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "invalidated",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "not_yet_effective"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "not yet effective",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-08T00:00:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "REQUIRE_REVALIDATION",
+        "reason": "stale_revision"
+      },
+      "fetched_at": null,
+      "latest_known_revision": 5,
+      "name": "stale revision",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "granted"
+      },
+      "fetched_at": null,
+      "latest_known_revision": 4,
+      "name": "current revision is not stale",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "DENY",
+        "reason": "withdrawn"
+      },
+      "fetched_at": null,
+      "latest_known_revision": 9,
+      "name": "withdrawal beats stale-revision check",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "withdrawn",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        },
+        "withdrawn_at": "2026-12-05T10:00:00Z"
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "REQUIRE_REVALIDATION",
+        "reason": "policy_version_changed"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "policy version changed",
+      "policy": {
+        "current_policy_version": "2027.1",
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "REQUIRE_REVALIDATION",
+        "reason": "stale_cache"
+      },
+      "fetched_at": "2026-12-07T11:00:00Z",
+      "latest_known_revision": null,
+      "name": "cache too old",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": 300,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "granted"
+      },
+      "fetched_at": "2026-12-07T11:58:00Z",
+      "latest_known_revision": null,
+      "name": "cache fresh",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": 300,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "REQUIRE_REVALIDATION",
+        "reason": "stale_cache"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "cache age unknown",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": 300,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "RESTRICT",
+        "reason": "granted_minimized"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "minimized purpose",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [
+          "analytics"
+        ],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": null,
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "legal_basis"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "essential uses its own legal basis",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "essential",
+      "record": null
+    },
+    {
+      "destination": "warehouse",
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "legal_basis"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "transactional uses its own legal basis even when withdrawn",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "transactional",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "withdrawn",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        },
+        "withdrawn_at": "2026-12-05T10:00:00Z"
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "invalid_record"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "invalid record (unknown field)",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "extra_field": "x",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "UNKNOWN",
+        "reason": "invalid_record"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "future schema is not read as v1",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": "granted",
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v2",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "ALLOW",
+        "reason": "granted"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "boolean choices are accepted",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": true,
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    },
+    {
+      "destination": "ga4",
+      "expect": {
+        "outcome": "DENY",
+        "reason": "purpose_denied"
+      },
+      "fetched_at": null,
+      "latest_known_revision": null,
+      "name": "boolean false is a denial",
+      "policy": {
+        "current_policy_version": null,
+        "destinations": {
+          "ga4": {
+            "purposes": [
+              "analytics",
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "google_ads": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "google"
+          },
+          "meta_capi": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "meta"
+          },
+          "posthog": {
+            "purposes": [
+              "analytics"
+            ],
+            "vendor": "posthog"
+          },
+          "tiktok": {
+            "purposes": [
+              "advertising"
+            ],
+            "vendor": "tiktok"
+          },
+          "warehouse": {
+            "purposes": [
+              "analytics",
+              "personalization",
+              "transactional"
+            ]
+          }
+        },
+        "max_record_age_seconds": null,
+        "minimize_for": [],
+        "require_vendor_consent": true
+      },
+      "purpose": "analytics",
+      "record": {
+        "collected_at": "2026-12-01T08:30:00Z",
+        "collection_context": "web",
+        "consent_id": "cns_1",
+        "consent_revision": 4,
+        "effective_at": "2026-12-01T08:30:00Z",
+        "jurisdiction": "IN",
+        "policy_version": "2026.1",
+        "proof_reference": "cmp-receipt-1",
+        "purposes": {
+          "advertising": "granted",
+          "analytics": false,
+          "essential": "granted",
+          "personalization": "denied"
+        },
+        "schema": "consent.v1",
+        "source": "cmp",
+        "status": "active",
+        "subject_id": "sub_1",
+        "vendors": {
+          "google": "granted",
+          "meta": "denied",
+          "posthog": "granted"
+        }
+      }
+    }
+  ],
+  "now": "2026-12-07T12:00:00Z",
+  "schema": "consent-vectors.v1"
+}

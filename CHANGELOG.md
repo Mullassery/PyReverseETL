@@ -14,6 +14,17 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-07
+
+### Added
+- Destination consent policy (`create-activation --consent-policy`,
+  `run_sync(consent_policy=...)`, `ExecuteOptions::consent`): each record's
+  `consent.v1` record is re-evaluated immediately before export with the
+  shared pyconsent rules (Rust port, tested against the conformance vectors).
+  Records not permitted are suppressed, counted by reason and quarantined in
+  the DLQ; the consent column is never exported; replays are re-checked
+  before the idempotency ledger.
+
 ## [3.6.2] - 2026-12-07
 
 ### Added

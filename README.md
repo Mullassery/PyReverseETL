@@ -410,6 +410,43 @@ A change only to columns outside the allowlist is not sent at all.
   pyreverseetl execute my_activation --idempotency-store .pyreverseetl/idempotency.db
   ```
 
+### Consent re-check before export
+
+An activation can carry a destination consent policy. Every execution then
+re-evaluates each record's `consent.v1` record (the stack's shared consent
+contract, from pyconsent) immediately before it is written, using the same
+rules as PyTagShield and PyCustomerHub:
+
+```bash
+pyreverseetl create-activation ads_sync audience_wf webhook \
+  --dest-config @dest.json \
+  --consent-policy '{"purpose": "advertising", "vendor": "meta", "column": "consent"}'
+pyreverseetl execute ads_sync --idempotency-store .pyreverseetl/ledger.db --dlq-store .pyreverseetl/dlq.db
+```
+
+| Policy field | Default | Meaning |
+| --- | --- | --- |
+| `purpose` | required | pyconsent purpose the export serves (`advertising`, `marketing_email`, `sale_sharing`, ...) |
+| `vendor` | none | Destination vendor; must be granted in the record |
+| `column` | `consent` | Source column holding the record (JSON object or JSON string) |
+| `current_policy_version` | none | Records collected under another policy version need revalidation |
+| `require_vendor_consent` | `true` | A vendor the record does not mention blocks the record |
+
+- Only `ALLOW` and `RESTRICT` pass. A missing or invalid record, a denied
+  purpose or vendor, a withdrawal, or an expired record suppresses the row:
+  it is never sent, counted in `rows_suppressed_consent` and
+  `consent_suppressions` (by reason, e.g. `consent:DENY:withdrawn`), and
+  quarantined in the DLQ when one is configured.
+- The consent column is removed before export; destinations never receive it.
+- The check runs before the idempotency ledger on every execution, so a replay
+  or re-drive is re-evaluated against current consent, never skipped or resent
+  on the strength of an earlier run.
+- `run_sync(..., consent_policy=json.dumps({...}))` does the same from Python.
+
+PyCustomerHub's `activate-via-reverse-etl` already filters members by consent
+before it fills the staging table; the policy here is the per-record check at
+the moment of export.
+
 ### Compliance & PII handling
 
 `DefaultComplianceEngine` (`pyreverseetl_core::governance::compliance_rules`) applies real

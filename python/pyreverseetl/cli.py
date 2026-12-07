@@ -167,6 +167,7 @@ class CLIInterface:
         destination: str,
         sync_mode: str = "incremental",
         destination_config: dict | None = None,
+        consent_policy: dict | None = None,
     ) -> dict:
         """Create an activation (workflow -> destination mapping).
 
@@ -182,6 +183,11 @@ class CLIInterface:
                 connector, including an "auth" object for webhook/salesforce/
                 hubspot/marketo/squid (see README for the shape per connector).
                 Required for `execute` to actually run.
+            consent_policy: Optional destination consent policy, e.g.
+                {"purpose": "advertising", "vendor": "meta", "column": "consent"}.
+                Every execution re-checks each record's consent.v1 record (in
+                that source column) immediately before export and suppresses
+                records it does not permit.
 
         Returns:
             JSON response with activation details
@@ -200,6 +206,8 @@ class CLIInterface:
             "destination_config": destination_config or {},
             "status": "active",
         }
+        if consent_policy:
+            self.activations[activation_id]["consent_policy"] = consent_policy
         self._save_state()
         return {
             "status": "success",
@@ -316,6 +324,8 @@ class CLIInterface:
         source_config = dict(workflow.get("source_config") or {})
         source_config.setdefault("table", workflow.get("table"))
         destination_config = activation.get("destination_config") or {}
+        consent_policy = activation.get("consent_policy")
+        consent_policy_json = json.dumps(consent_policy) if consent_policy else None
 
         if statguardian_url:
             try:
@@ -330,6 +340,7 @@ class CLIInterface:
                     schema_store_path=None,
                     idempotency_store_path=None,
                     dlq_store_path=None,
+                    consent_policy=consent_policy_json,
                 )
             except Exception as exc:  # noqa: BLE001
                 return {
@@ -361,6 +372,7 @@ class CLIInterface:
                 schema_store_path=schema_store_path,
                 idempotency_store_path=idempotency_store_path,
                 dlq_store_path=dlq_store_path,
+                consent_policy=consent_policy_json,
             )
         except Exception as e:  # noqa: BLE001 - surface real engine errors verbatim
             return {
@@ -379,6 +391,8 @@ class CLIInterface:
                 "rows_read": result.rows_read,
                 "rows_would_write": len(result.dry_run_preview),
                 "rows_dead_lettered": result.rows_dead_lettered,
+                "rows_suppressed_consent": result.rows_suppressed_consent,
+                "consent_suppressions": dict(result.consent_suppressions),
                 "dry_run_preview": [json.loads(p) for p in result.dry_run_preview],
                 "compliance_violations": result.compliance_violations,
                 "schema_changes": result.schema_changes,
@@ -399,6 +413,8 @@ class CLIInterface:
             "rows_failed": result.rows_failed,
             "rows_skipped_idempotent": result.rows_skipped_idempotent,
             "rows_dead_lettered": result.rows_dead_lettered,
+            "rows_suppressed_consent": result.rows_suppressed_consent,
+            "consent_suppressions": dict(result.consent_suppressions),
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "destination": activation["destination"],
@@ -417,6 +433,8 @@ class CLIInterface:
             "rows_failed": result.rows_failed,
             "rows_skipped_idempotent": result.rows_skipped_idempotent,
             "rows_dead_lettered": result.rows_dead_lettered,
+            "rows_suppressed_consent": result.rows_suppressed_consent,
+            "consent_suppressions": dict(result.consent_suppressions),
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "duration_ms": result.duration_ms,
@@ -572,9 +590,15 @@ def main():
             destination = sys.argv[4]
             sync_mode = sys.argv[5] if len(sys.argv) > 5 and not sys.argv[5].startswith("--") else "incremental"
             destination_config = _parse_config_arg(sys.argv, "--dest-config")
+            consent_policy = _parse_config_arg(sys.argv, "--consent-policy")
 
             result = cli.create_activation(
-                activation_id, workflow_id, destination, sync_mode, destination_config
+                activation_id,
+                workflow_id,
+                destination,
+                sync_mode,
+                destination_config,
+                consent_policy=consent_policy,
             )
             print(json.dumps(result))
 
@@ -739,7 +763,7 @@ COMMANDS:
             pyreverseetl create-workflow ltv_sync "LTV to CRM" postgres customers \\
                 --source-config '{"host":"localhost","port":5432,"database":"crm","username":"postgres","password":"postgres"}'
 
-    create-activation <activation_id> <workflow_id> <destination> [sync_mode] [--dest-config <json|@file>]
+    create-activation <activation_id> <workflow_id> <destination> [sync_mode] [--dest-config <json|@file>] [--consent-policy <json|@file>]
         Map workflow to destination (batch, incremental, streaming)
         - activation_id: Unique identifier (required)
         - workflow_id: Workflow to activate (required)

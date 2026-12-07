@@ -1,7 +1,9 @@
 pub mod activation;
 pub mod adapters;
+pub mod canonical;
 pub mod cdc;
 pub mod connectors;
+pub mod consent;
 pub mod destination;
 pub mod dlq;
 pub mod entity;

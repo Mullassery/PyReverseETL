@@ -104,6 +104,13 @@ pub struct ExecuteOptions {
     /// (webhook/Salesforce/HubSpot/Marketo), where per-record success/failure
     /// is observable. `None` disables quarantine (matches prior behavior).
     pub dlq_store_path: Option<PathBuf>,
+    /// When set, every record's `consent.v1` record (from the policy's
+    /// source column) is re-evaluated immediately before export; records
+    /// that are not permitted are suppressed, never sent, and quarantined in
+    /// the DLQ (when configured) with a `consent:...` reason. The consent
+    /// column is never sent to the destination. Runs on every execution, so a
+    /// replay re-checks consent. `None` disables the check.
+    pub consent: Option<crate::consent::ConsentPolicy>,
 }
 
 /// The real result of a sync: actual counts, actual timestamps -- never
@@ -144,6 +151,11 @@ pub struct ExecutionResult {
     /// against the last-known shape for this source->destination pair.
     /// Empty when no store is configured, or when the shape hasn't changed.
     pub schema_changes: Vec<String>,
+    /// Records suppressed by the consent re-check (see
+    /// `ExecuteOptions::consent`). Always 0 when no policy is set.
+    pub rows_suppressed_consent: u64,
+    /// Suppression counts by reason, e.g. `consent:DENY:withdrawn`.
+    pub consent_suppressions: std::collections::BTreeMap<String, u64>,
     pub compliance_violations: Vec<String>,
     pub started_at: chrono::DateTime<Utc>,
     pub completed_at: chrono::DateTime<Utc>,
@@ -171,6 +183,43 @@ async fn execute_with_records(
     let run_id = uuid::Uuid::new_v4().to_string();
     let started_at = Utc::now();
     let rows_read = records.len() as u64;
+
+    // Consent first: a record that may not be exported never reaches the
+    // compliance engine, the dry-run preview, or the destination.
+    let (records, consent_suppressed) = match &options.consent {
+        Some(policy) => {
+            let outcome = crate::consent::gate(records, policy, started_at);
+            (
+                outcome.permitted,
+                Some((outcome.suppressed, outcome.by_reason)),
+            )
+        }
+        None => (records, None),
+    };
+    let rows_suppressed_consent = consent_suppressed
+        .as_ref()
+        .map(|(s, _)| s.len() as u64)
+        .unwrap_or(0);
+    if !options.dry_run {
+        if let (Some(dlq_path), Some((suppressed, _))) =
+            (&options.dlq_store_path, &consent_suppressed)
+        {
+            if !suppressed.is_empty() {
+                let dlq = DeadLetterQueue::open(dlq_path)?;
+                let destination_key = destination_schema_key(&destination);
+                for (record, reason) in suppressed {
+                    dlq.record(
+                        &run_id,
+                        &destination_key,
+                        &record.id,
+                        reason,
+                        &record.data.to_string(),
+                    )?;
+                }
+            }
+        }
+    }
+    let consent_suppressions = consent_suppressed.map(|(_, by)| by).unwrap_or_default();
 
     let compliance_engine = DefaultComplianceEngine::new(options.compliance_rules.clone());
     let mut compliant_records = Vec::with_capacity(records.len());
@@ -295,6 +344,8 @@ async fn execute_with_records(
     Ok(ExecutionResult {
         run_id,
         rows_read,
+        rows_suppressed_consent,
+        consent_suppressions,
         rows_written,
         rows_failed,
         dry_run: options.dry_run,
@@ -864,6 +915,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -911,6 +963,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -948,6 +1001,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1006,6 +1060,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1053,6 +1108,7 @@ mod tests {
                 schema_store_path: Some(store_path.clone()),
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1072,6 +1128,7 @@ mod tests {
                 schema_store_path: Some(store_path.clone()),
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1097,6 +1154,7 @@ mod tests {
                 schema_store_path: Some(store_path.clone()),
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1146,6 +1204,7 @@ mod tests {
                 schema_store_path: Some(store_path.clone()),
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1167,6 +1226,7 @@ mod tests {
                 schema_store_path: Some(store_path.clone()),
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1198,6 +1258,7 @@ mod tests {
                 schema_store_path: Some(store_path.clone()),
                 idempotency_store_path: None,
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1244,6 +1305,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1271,6 +1333,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1319,6 +1382,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1342,6 +1406,7 @@ mod tests {
                 schema_store_path: None,
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
+                consent: None,
             },
             &lineage,
         )
@@ -1397,6 +1462,102 @@ mod tests {
             4,
             "with no idempotency store configured, every run resends every record (prior behavior)"
         );
+    }
+
+    fn consented_record(id: &str, status: &str) -> ConnRecord {
+        let mut consent = json!({
+            "schema": "consent.v1", "consent_id": "c1", "subject_id": id, "source": "cmp",
+            "policy_version": "2026.1", "consent_revision": 1, "status": status,
+            "purposes": {"advertising": "granted"}, "vendors": {"meta": "granted"},
+            "collected_at": "2026-01-01T00:00:00Z", "effective_at": "2026-01-01T00:00:00Z"
+        });
+        if status == "withdrawn" {
+            consent["consent_revision"] = json!(2);
+            consent["withdrawn_at"] = json!("2026-02-01T00:00:00Z");
+        }
+        ConnRecord {
+            id: id.to_string(),
+            data: json!({"id": id, "segment": "vip", "consent": consent}),
+            metadata: crate::connectors::RecordMetadata {
+                source: "test".to_string(),
+                source_timestamp: None,
+                received_at: chrono::Utc::now().to_rfc3339(),
+                operation: crate::connectors::RecordOperation::Insert,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn consent_is_rechecked_per_record_and_on_replay() {
+        let dir =
+            std::env::temp_dir().join(format!("pyreverseetl_consent_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let server = MockHttpServer::start(200, "{}");
+        let mut config = HashMap::new();
+        config.insert("url".to_string(), json!(server.base_url.clone()));
+        let destination = || DestinationSpec::Webhook {
+            config: config.clone(),
+            auth: AdapterAuth::Bearer {
+                token: "tok".to_string(),
+            },
+        };
+        let options = || ExecuteOptions {
+            idempotency_store_path: Some(dir.join("ledger.db")),
+            dlq_store_path: Some(dir.join("dlq.db")),
+            consent: Some(
+                crate::consent::ConsentPolicy::from_json(
+                    &json!({"purpose": "advertising", "vendor": "meta"}),
+                )
+                .unwrap(),
+            ),
+            ..Default::default()
+        };
+        let lineage = LineageStore::new();
+
+        // Run 1: a granted record is sent; one without consent is suppressed.
+        let mut no_consent = consented_record("u2", "active");
+        no_consent.data.as_object_mut().unwrap().remove("consent");
+        let first = execute_with_records(
+            vec![consented_record("u1", "active"), no_consent],
+            source_node(),
+            destination(),
+            options(),
+            &lineage,
+        )
+        .await
+        .unwrap();
+        assert_eq!(first.rows_written, 1);
+        assert_eq!(first.rows_suppressed_consent, 1);
+        assert_eq!(first.consent_suppressions["consent:UNKNOWN:no_record"], 1);
+        let sent = server.requests();
+        assert_eq!(sent.len(), 1);
+        assert!(
+            !sent[0].body.contains("consent.v1"),
+            "the consent record is never exported"
+        );
+
+        // Run 2 (replay): u1 has since withdrawn. Its exported payload would
+        // be identical, but consent is re-checked before the idempotency
+        // ledger, so it is suppressed rather than skipped or resent.
+        let replay = execute_with_records(
+            vec![consented_record("u1", "withdrawn")],
+            source_node(),
+            destination(),
+            options(),
+            &lineage,
+        )
+        .await
+        .unwrap();
+        assert_eq!(replay.rows_written, 0);
+        assert_eq!(replay.rows_skipped_idempotent, 0);
+        assert_eq!(replay.consent_suppressions["consent:DENY:withdrawn"], 1);
+        assert_eq!(server.requests().len(), 1, "nothing new was sent");
+
+        let dlq = DeadLetterQueue::open(&dir.join("dlq.db")).unwrap();
+        let letters = dlq.list_for_run(&replay.run_id).unwrap();
+        assert_eq!(letters.len(), 1);
+        assert_eq!(letters[0].reason, "consent:DENY:withdrawn");
+        assert!(!letters[0].payload.contains("consent.v1"));
     }
 
     #[tokio::test]
