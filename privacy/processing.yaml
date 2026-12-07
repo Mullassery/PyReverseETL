@@ -1,0 +1,36 @@
+# Processing declaration (PyPrivacyCore format).
+#
+# This states what the software does with personal data as shipped. Values
+# starting with TODO are decisions for whoever deploys it: the controller, the
+# legitimate interests assessment, processors and transfer mechanisms. CI runs
+# `pyprivacycore validate privacy/`, which reports each TODO as a warning. A
+# deployment copies this file, fills the TODOs, defines the named retention
+# policies and runs `pyprivacycore validate --deployment`. A clean run means
+# the declaration is complete, not that the processing is lawful.
+
+processing_activities:
+  - id: prx_audience_activation
+    repository: PyReverseETL
+    controller: "TODO(controller): who deploys PyReverseETL"
+    description: >-
+      Reads audiences from a warehouse and writes them to destinations. With
+      --consent-policy each record's consent.v1 record is re-checked before
+      export and on every replay; with --erasure-policy people erased through
+      PyDSR are dropped and purged from the dead-letter queue. Both checks run
+      only when configured.
+    data_categories: [direct_identifier, online_identifier, inferred]
+    data_subject_categories: [customers, prospects]
+    purposes: [advertising, marketing_email, personalization]
+    legal_basis: {type: consent}
+    sources: [warehouse, PyCustomerHub, ClusterAudienceKit]
+    destinations: [Squid-CRM, webhooks, Postgres]
+    processors:
+      - {name: "TODO(controller): hosting provider", dpa_reference: "TODO(controller)"}
+    retention: {policy: prx_dead_letter_queue}
+    international_transfers:
+      possible: true
+      destination: "TODO(controller): depends on the destinations configured"
+      mechanism: "TODO(controller)"
+    profiling: {enabled: false}
+    security:
+      access_control: destination credentials per activation
