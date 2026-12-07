@@ -35,11 +35,13 @@ def database():
         pytest.skip("no local Postgres")
     if _psql(DATABASE, "select 1").returncode != 0:
         subprocess.run(["createdb", "-h", "127.0.0.1", DATABASE], check=False)
-    created = _psql(
-        DATABASE,
-        "CREATE TABLE IF NOT EXISTS audience (id text primary key, segment text, consent jsonb)",
-    )
-    assert created.returncode == 0, created.stderr
+    # One table per test file, so their row counts never interfere.
+    for table in ("audience_consent", "audience_erasure"):
+        created = _psql(
+            DATABASE,
+            f"CREATE TABLE IF NOT EXISTS {table} (id text primary key, segment text, consent jsonb)",
+        )
+        assert created.returncode == 0, created.stderr
     return DATABASE
 
 
@@ -98,13 +100,13 @@ def record(subject, status="active", advertising="granted", meta="granted", revi
     return json.dumps(rec)
 
 
-def _upsert(db, rows):
+def _upsert(db, rows, table="audience_consent"):
     values = ",".join(
         f"('{i}', 'vip', {('$$' + c + '$$::jsonb') if c else 'NULL'})" for i, c in rows
     )
     result = _psql(
         db,
-        f"INSERT INTO audience VALUES {values} "
+        f"INSERT INTO {table} VALUES {values} "
         "ON CONFLICT (id) DO UPDATE SET segment = EXCLUDED.segment, consent = EXCLUDED.consent",
     )
     assert result.returncode == 0, result.stderr
@@ -132,7 +134,7 @@ def test_only_consented_rows_are_exported_and_replays_recheck(database, hook, tm
                     "database": database,
                     "username": USER,
                     "password": "",
-                    "table": "audience",
+                    "table": "audience_consent",
                 }
             ),
             destination_type="webhook",

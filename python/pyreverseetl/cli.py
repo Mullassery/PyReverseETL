@@ -168,6 +168,7 @@ class CLIInterface:
         sync_mode: str = "incremental",
         destination_config: dict | None = None,
         consent_policy: dict | None = None,
+        erasure_policy: dict | None = None,
     ) -> dict:
         """Create an activation (workflow -> destination mapping).
 
@@ -188,6 +189,11 @@ class CLIInterface:
                 Every execution re-checks each record's consent.v1 record (in
                 that source column) immediately before export and suppresses
                 records it does not permit.
+            erasure_policy: Optional PyDSR erasure check, e.g.
+                {"registry": "erasure.db", "identifiers": {"email": "email"}}.
+                Records of erased people are dropped before export, never
+                dead-lettered, and purged from the DLQ. The HMAC key is read
+                from $PYDSR_ERASURE_KEY (or the policy's "key_env").
 
         Returns:
             JSON response with activation details
@@ -208,6 +214,8 @@ class CLIInterface:
         }
         if consent_policy:
             self.activations[activation_id]["consent_policy"] = consent_policy
+        if erasure_policy:
+            self.activations[activation_id]["erasure_policy"] = erasure_policy
         self._save_state()
         return {
             "status": "success",
@@ -326,6 +334,8 @@ class CLIInterface:
         destination_config = activation.get("destination_config") or {}
         consent_policy = activation.get("consent_policy")
         consent_policy_json = json.dumps(consent_policy) if consent_policy else None
+        erasure_policy = activation.get("erasure_policy")
+        erasure_policy_json = json.dumps(erasure_policy) if erasure_policy else None
 
         if statguardian_url:
             try:
@@ -341,6 +351,7 @@ class CLIInterface:
                     idempotency_store_path=None,
                     dlq_store_path=None,
                     consent_policy=consent_policy_json,
+                    erasure_policy=erasure_policy_json,
                 )
             except Exception as exc:  # noqa: BLE001
                 return {
@@ -373,6 +384,7 @@ class CLIInterface:
                 idempotency_store_path=idempotency_store_path,
                 dlq_store_path=dlq_store_path,
                 consent_policy=consent_policy_json,
+                erasure_policy=erasure_policy_json,
             )
         except Exception as e:  # noqa: BLE001 - surface real engine errors verbatim
             return {
@@ -393,6 +405,8 @@ class CLIInterface:
                 "rows_dead_lettered": result.rows_dead_lettered,
                 "rows_suppressed_consent": result.rows_suppressed_consent,
                 "consent_suppressions": dict(result.consent_suppressions),
+                "rows_suppressed_erasure": result.rows_suppressed_erasure,
+                "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
                 "dry_run_preview": [json.loads(p) for p in result.dry_run_preview],
                 "compliance_violations": result.compliance_violations,
                 "schema_changes": result.schema_changes,
@@ -415,6 +429,8 @@ class CLIInterface:
             "rows_dead_lettered": result.rows_dead_lettered,
             "rows_suppressed_consent": result.rows_suppressed_consent,
             "consent_suppressions": dict(result.consent_suppressions),
+            "rows_suppressed_erasure": result.rows_suppressed_erasure,
+            "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "destination": activation["destination"],
@@ -435,6 +451,8 @@ class CLIInterface:
             "rows_dead_lettered": result.rows_dead_lettered,
             "rows_suppressed_consent": result.rows_suppressed_consent,
             "consent_suppressions": dict(result.consent_suppressions),
+            "rows_suppressed_erasure": result.rows_suppressed_erasure,
+            "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "duration_ms": result.duration_ms,
@@ -591,6 +609,7 @@ def main():
             sync_mode = sys.argv[5] if len(sys.argv) > 5 and not sys.argv[5].startswith("--") else "incremental"
             destination_config = _parse_config_arg(sys.argv, "--dest-config")
             consent_policy = _parse_config_arg(sys.argv, "--consent-policy")
+            erasure_policy = _parse_config_arg(sys.argv, "--erasure-policy")
 
             result = cli.create_activation(
                 activation_id,
@@ -599,6 +618,7 @@ def main():
                 sync_mode,
                 destination_config,
                 consent_policy=consent_policy,
+                erasure_policy=erasure_policy,
             )
             print(json.dumps(result))
 
@@ -763,7 +783,7 @@ COMMANDS:
             pyreverseetl create-workflow ltv_sync "LTV to CRM" postgres customers \\
                 --source-config '{"host":"localhost","port":5432,"database":"crm","username":"postgres","password":"postgres"}'
 
-    create-activation <activation_id> <workflow_id> <destination> [sync_mode] [--dest-config <json|@file>] [--consent-policy <json|@file>]
+    create-activation <activation_id> <workflow_id> <destination> [sync_mode] [--dest-config <json|@file>] [--consent-policy <json|@file>] [--erasure-policy <json|@file>]
         Map workflow to destination (batch, incremental, streaming)
         - activation_id: Unique identifier (required)
         - workflow_id: Workflow to activate (required)

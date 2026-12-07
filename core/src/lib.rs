@@ -7,6 +7,7 @@ pub mod consent;
 pub mod destination;
 pub mod dlq;
 pub mod entity;
+pub mod erasure;
 pub mod error;
 pub mod executor;
 pub mod governance;

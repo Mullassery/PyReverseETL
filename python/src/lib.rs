@@ -528,6 +528,12 @@ pub struct PySyncResult {
     /// Suppression counts by reason, e.g. `consent:DENY:withdrawn`.
     #[pyo3(get)]
     pub consent_suppressions: std::collections::BTreeMap<String, u64>,
+    /// Records dropped because the person was erased (`erasure_policy`).
+    #[pyo3(get)]
+    pub rows_suppressed_erasure: u64,
+    /// Dead-letter rows purged this run because their person was erased.
+    #[pyo3(get)]
+    pub rows_purged_dlq_erasure: u64,
 }
 
 /// Run a real sync: read from `source_type`/`source_config` (JSON string),
@@ -560,8 +566,13 @@ pub struct PySyncResult {
 /// `consent.v1` record is re-evaluated immediately before export; records
 /// not permitted are suppressed (and quarantined in the DLQ when configured)
 /// -- see `PySyncResult.rows_suppressed_consent`.
+/// With `erasure_policy` set (JSON: `{"registry": <PyDSR erasure.db or JSON
+/// export>, "identifiers": {"email": "<field>", ...}, "key_env"}`), records of
+/// erased people are dropped before export and never dead-lettered, and DLQ
+/// rows for them are purged -- see `PySyncResult.rows_suppressed_erasure`.
 #[pyfunction]
-#[pyo3(signature = (source_type, source_config, destination_type, destination_config, limit=None, compliance_rules=None, dry_run=false, schema_store_path=None, idempotency_store_path=None, dlq_store_path=None, consent_policy=None))]
+#[allow(clippy::too_many_arguments)]
+#[pyo3(signature = (source_type, source_config, destination_type, destination_config, limit=None, compliance_rules=None, dry_run=false, schema_store_path=None, idempotency_store_path=None, dlq_store_path=None, consent_policy=None, erasure_policy=None))]
 pub fn run_sync(
     source_type: &str,
     source_config: &str,
@@ -574,7 +585,15 @@ pub fn run_sync(
     idempotency_store_path: Option<&str>,
     dlq_store_path: Option<&str>,
     consent_policy: Option<&str>,
+    erasure_policy: Option<&str>,
 ) -> PyResult<PySyncResult> {
+    let erasure = match erasure_policy {
+        Some(raw) => Some(
+            pyreverseetl_core::erasure::ErasurePolicy::from_json(&parse_json(raw)?)
+                .map_err(pyo3::exceptions::PyValueError::new_err)?,
+        ),
+        None => None,
+    };
     let consent = match consent_policy {
         Some(raw) => Some(
             pyreverseetl_core::consent::ConsentPolicy::from_json(&parse_json(raw)?)
@@ -597,6 +616,7 @@ pub fn run_sync(
         idempotency_store_path: idempotency_store_path.map(std::path::PathBuf::from),
         dlq_store_path: dlq_store_path.map(std::path::PathBuf::from),
         consent,
+        erasure,
     };
 
     let runtime = tokio::runtime::Runtime::new().map_err(py_err)?;
@@ -618,6 +638,8 @@ pub fn run_sync(
         rows_dead_lettered: result.rows_dead_lettered,
         rows_suppressed_consent: result.rows_suppressed_consent,
         consent_suppressions: result.consent_suppressions,
+        rows_suppressed_erasure: result.rows_suppressed_erasure,
+        rows_purged_dlq_erasure: result.rows_purged_dlq_erasure,
         dry_run: result.dry_run,
         dry_run_preview: result.dry_run_preview,
     })

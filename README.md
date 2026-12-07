@@ -447,6 +447,30 @@ PyCustomerHub's `activate-via-reverse-etl` already filters members by consent
 before it fills the staging table; the policy here is the per-record check at
 the moment of export.
 
+### Erasure suppression (PyDSR)
+
+An erased person must not reappear through a warehouse refresh, a replay or an old dead-letter queue. Give an activation an erasure policy pointing at the [PyDSR](https://github.com/Mullassery/PyDSR) erasure registry:
+
+```bash
+export PYDSR_ERASURE_KEY=...        # the same key PyDSR uses
+pyreverseetl create-activation act wf webhook \
+  --erasure-policy '{"registry": "/var/lib/pydsr/erasure.db", "identifiers": {"email": "email", "subject_id": "id"}}'
+```
+
+| Policy field | Meaning |
+|---|---|
+| `registry` | PyDSR's SQLite registry, read-only, or a JSON export: a list of fingerprints or `{"fingerprint": ...}` objects. |
+| `identifiers` | Identifier kind → source column. |
+| `key_env` | Environment variable that holds the HMAC key. Defaults to `PYDSR_ERASURE_KEY`. |
+
+On every run, before the consent check:
+
+- **Matching records are dropped.** A record whose identifiers match a tombstone is dropped: no preview, no export, and no copy in the dead-letter queue. The fingerprint is `HMAC-SHA256(key, "<kind>:<normalised value>")`; it is computed the same way as in PyDSR and is cross-checked in tests.
+- **Old dead-letter rows are purged.** Existing dead-letter rows for erased people are deleted, so a later re-drive cannot send them.
+- **Both are counted.** Results report `rows_suppressed_erasure` and `rows_purged_dlq_erasure`.
+
+The Python binding takes the same policy as `run_sync(erasure_policy=json.dumps({...}))`.
+
 ### Compliance & PII handling
 
 `DefaultComplianceEngine` (`pyreverseetl_core::governance::compliance_rules`) applies real

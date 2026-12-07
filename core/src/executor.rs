@@ -111,6 +111,11 @@ pub struct ExecuteOptions {
     /// column is never sent to the destination. Runs on every execution, so a
     /// replay re-checks consent. `None` disables the check.
     pub consent: Option<crate::consent::ConsentPolicy>,
+    /// When set, records whose identifiers match a PyDSR erasure tombstone
+    /// are dropped before anything else happens, and are never written to
+    /// the DLQ. Rows already in the DLQ for erased people are purged.
+    /// `None` disables the check.
+    pub erasure: Option<crate::erasure::ErasurePolicy>,
 }
 
 /// The real result of a sync: actual counts, actual timestamps -- never
@@ -156,6 +161,11 @@ pub struct ExecutionResult {
     pub rows_suppressed_consent: u64,
     /// Suppression counts by reason, e.g. `consent:DENY:withdrawn`.
     pub consent_suppressions: std::collections::BTreeMap<String, u64>,
+    /// Records dropped because the person was erased (see
+    /// `ExecuteOptions::erasure`). Never dead-lettered.
+    pub rows_suppressed_erasure: u64,
+    /// Dead-letter rows purged this run because their person was erased.
+    pub rows_purged_dlq_erasure: u64,
     pub compliance_violations: Vec<String>,
     pub started_at: chrono::DateTime<Utc>,
     pub completed_at: chrono::DateTime<Utc>,
@@ -184,7 +194,26 @@ async fn execute_with_records(
     let started_at = Utc::now();
     let rows_read = records.len() as u64;
 
-    // Consent first: a record that may not be exported never reaches the
+    // Erasure first: an erased person is dropped outright -- not consent
+    // checked, not previewed, not quarantined -- and any old quarantine rows
+    // for them are purged.
+    let (records, rows_suppressed_erasure) = match &options.erasure {
+        Some(policy) => policy.gate(records),
+        None => (records, 0),
+    };
+    let mut rows_purged_dlq_erasure = 0;
+    if let (Some(policy), Some(dlq_path), false) =
+        (&options.erasure, &options.dlq_store_path, options.dry_run)
+    {
+        let dlq = DeadLetterQueue::open(dlq_path)?;
+        rows_purged_dlq_erasure = dlq.purge_matching(|payload| {
+            serde_json::from_str::<serde_json::Value>(payload)
+                .map(|v| policy.is_erased(&v))
+                .unwrap_or(false)
+        })?;
+    }
+
+    // Then consent: a record that may not be exported never reaches the
     // compliance engine, the dry-run preview, or the destination.
     let (records, consent_suppressed) = match &options.consent {
         Some(policy) => {
@@ -346,6 +375,8 @@ async fn execute_with_records(
         rows_read,
         rows_suppressed_consent,
         consent_suppressions,
+        rows_suppressed_erasure,
+        rows_purged_dlq_erasure,
         rows_written,
         rows_failed,
         dry_run: options.dry_run,
@@ -916,6 +947,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -964,6 +996,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1002,6 +1035,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1061,6 +1095,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1109,6 +1144,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1129,6 +1165,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1155,6 +1192,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1205,6 +1243,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1227,6 +1266,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1259,6 +1299,7 @@ mod tests {
                 idempotency_store_path: None,
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1306,6 +1347,7 @@ mod tests {
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1334,6 +1376,7 @@ mod tests {
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1383,6 +1426,7 @@ mod tests {
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1407,6 +1451,7 @@ mod tests {
                 idempotency_store_path: Some(ledger_path.clone()),
                 dlq_store_path: None,
                 consent: None,
+                erasure: None,
             },
             &lineage,
         )
@@ -1485,6 +1530,88 @@ mod tests {
                 operation: crate::connectors::RecordOperation::Insert,
             },
         }
+    }
+
+    #[tokio::test]
+    async fn erased_people_are_dropped_and_purged_from_the_dlq() {
+        let dir =
+            std::env::temp_dir().join(format!("pyreverseetl_erasure_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = b"0123456789abcdef-test-key".to_vec();
+        let policy = crate::erasure::ErasurePolicy::new(
+            key.clone(),
+            std::collections::HashSet::from([crate::erasure::fingerprint(
+                &key,
+                "subject_id",
+                "u1",
+            )]),
+            std::collections::BTreeMap::from([("subject_id".to_string(), "id".to_string())]),
+        )
+        .unwrap();
+
+        // An old quarantine row for u1 (from before the erasure) and one for u2.
+        let dlq = DeadLetterQueue::open(&dir.join("dlq.db")).unwrap();
+        dlq.record(
+            "old",
+            "webhook",
+            "u1",
+            "http_500",
+            r#"{"id":"u1","segment":"vip"}"#,
+        )
+        .unwrap();
+        dlq.record(
+            "old",
+            "webhook",
+            "u2",
+            "http_500",
+            r#"{"id":"u2","segment":"vip"}"#,
+        )
+        .unwrap();
+        drop(dlq);
+
+        let server = MockHttpServer::start(200, "{}");
+        let mut config = HashMap::new();
+        config.insert("url".to_string(), json!(server.base_url.clone()));
+        let result = execute_with_records(
+            vec![
+                consented_record("u1", "active"),
+                consented_record("u2", "active"),
+            ],
+            source_node(),
+            DestinationSpec::Webhook {
+                config,
+                auth: AdapterAuth::Bearer {
+                    token: "tok".to_string(),
+                },
+            },
+            ExecuteOptions {
+                dlq_store_path: Some(dir.join("dlq.db")),
+                consent: Some(
+                    crate::consent::ConsentPolicy::from_json(
+                        &json!({"purpose": "advertising", "vendor": "meta"}),
+                    )
+                    .unwrap(),
+                ),
+                erasure: Some(policy),
+                ..Default::default()
+            },
+            &LineageStore::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.rows_suppressed_erasure, 1);
+        assert_eq!(result.rows_purged_dlq_erasure, 1);
+        assert_eq!(result.rows_written, 1);
+        assert_eq!(result.rows_suppressed_consent, 0);
+        let sent = server.requests();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].body.contains("u2") && !sent[0].body.contains("\"u1\""));
+        let dlq = DeadLetterQueue::open(&dir.join("dlq.db")).unwrap();
+        assert_eq!(dlq.count().unwrap(), 1, "only u2's old row remains");
+        assert!(
+            dlq.list_for_run(&result.run_id).unwrap().is_empty(),
+            "erased rows are never quarantined"
+        );
     }
 
     #[tokio::test]

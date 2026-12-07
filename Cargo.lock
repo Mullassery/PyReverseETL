@@ -3139,7 +3139,7 @@ dependencies = [
 
 [[package]]
 name = "pyreverseetl"
-version = "3.7.0"
+version = "3.8.0"
 dependencies = [
  "chrono",
  "pyo3",
@@ -3150,7 +3150,7 @@ dependencies = [
 
 [[package]]
 name = "pyreverseetl-core"
-version = "3.7.0"
+version = "3.8.0"
 dependencies = [
  "async-trait",
  "aws-config",
@@ -3161,6 +3161,8 @@ dependencies = [
  "bytes",
  "chrono",
  "chrono-tz",
+ "hex",
+ "hmac 0.12.1",
  "mudfish-core",
  "mudfish-engine",
  "opentelemetry",
@@ -3172,6 +3174,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "sha2 0.10.9",
  "sqlx",
  "thiserror 1.0.69",
  "tokio",

@@ -123,6 +123,31 @@ impl DeadLetterQueue {
         Ok(out)
     }
 
+    /// Delete every quarantined row whose payload matches `erased`. Used to
+    /// purge people who have since been erased, so an old quarantine cannot
+    /// bring them back. Returns how many rows were deleted.
+    pub fn purge_matching(&self, erased: impl Fn(&str) -> bool) -> crate::Result<u64> {
+        let conn = self.conn.lock().unwrap();
+        let ids: Vec<i64> = {
+            let mut stmt = conn.prepare("SELECT id, payload FROM dead_letters")?;
+            let rows = stmt.query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?;
+            let mut ids = Vec::new();
+            for row in rows {
+                let (id, payload) = row?;
+                if erased(&payload) {
+                    ids.push(id);
+                }
+            }
+            ids
+        };
+        for id in &ids {
+            conn.execute("DELETE FROM dead_letters WHERE id = ?1", params![id])?;
+        }
+        Ok(ids.len() as u64)
+    }
+
     /// Total number of quarantined records across every run.
     pub fn count(&self) -> crate::Result<u64> {
         let conn = self.conn.lock().unwrap();

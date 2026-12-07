@@ -14,6 +14,16 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-07
+
+### Added
+- Erasure suppression (`create-activation --erasure-policy`,
+  `run_sync(erasure_policy=...)`): records of people erased through PyDSR are
+  dropped before export, never dead-lettered, and purged from the DLQ. Reads
+  PyDSR's registry (SQLite or JSON export) and matches its keyed
+  fingerprints. New result fields `rows_suppressed_erasure` and
+  `rows_purged_dlq_erasure`.
+
 ## [3.7.0] - 2026-12-07
 
 ### Added
