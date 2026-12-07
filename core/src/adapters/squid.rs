@@ -17,6 +17,7 @@
 //!   "base_url": "http://localhost:3000",
 //!   "object": "people",
 //!   "idempotency_key_prefix": "pyreverseetl",
+//!   "update_existing": false,
 //!   "auth": {"type": "bearer", "token": "..."}
 //! }
 //! ```
@@ -27,11 +28,16 @@
 //! a first/last name and a primary email; the latter is required by this
 //! adapter even though Squid itself allows an empty email string.
 //!
-//! The standard Squid object endpoints are create-only. This adapter is
-//! therefore idempotent for retries, but it does not update an existing
-//! Squid record. A later change to the same source record is a new activation
-//! intent and should be routed through an explicit update contract rather
-//! than silently creating a second person.
+//! By default the adapter is create-only: a retry replays Squid's stored
+//! response, and a changed source record reuses the same key with a new body,
+//! which Squid rejects with 409.
+//!
+//! With `"update_existing": true` the adapter first looks the record up by
+//! its natural key (a person's primary email, a company's domain). A match is
+//! updated with `PATCH /rest/{object}/{id}`; no match is created. Both writes
+//! use a key that includes a hash of the payload, so a retry of the same
+//! content replays and a change is a new, distinct write. A company without a
+//! domain has no natural key and is always created.
 
 use super::{
     AdapterError, AuthMethod, BatchResult, DestinationAdapter, DestinationSchema, FieldMapping,
@@ -72,6 +78,38 @@ impl SquidObject {
             Self::Companies => "createCompany",
         }
     }
+
+    fn update_response_key(self) -> &'static str {
+        match self {
+            Self::People => "updatePerson",
+            Self::Companies => "updateCompany",
+        }
+    }
+
+    /// Squid filter field holding this object's natural key.
+    fn natural_key_field(self) -> &'static str {
+        match self {
+            Self::People => "emails.primaryEmail",
+            Self::Companies => "domainName.primaryLinkUrl",
+        }
+    }
+
+    fn natural_key(self, payload: &Value) -> Option<String> {
+        let value = match self {
+            Self::People => payload.pointer("/emails/primaryEmail"),
+            Self::Companies => payload.pointer("/domainName/primaryLinkUrl"),
+        };
+        value
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    }
+}
+
+/// What the adapter did with one record.
+enum Write {
+    Created(Value),
+    Updated(Value),
 }
 
 pub struct SquidAdapter {
@@ -81,6 +119,7 @@ pub struct SquidAdapter {
     client: reqwest::blocking::Client,
     retry_policy: RetryPolicy,
     idempotency_key_prefix: String,
+    update_existing: bool,
 }
 
 impl SquidAdapter {
@@ -122,6 +161,15 @@ impl SquidAdapter {
             .map(sanitize_component)
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| "pyreverseetl".to_string());
+        let update_existing = match config.get("update_existing") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(flag)) => *flag,
+            Some(_) => {
+                return Err(AdapterError::InvalidConfiguration(
+                    "'update_existing' must be true or false".to_string(),
+                ))
+            }
+        };
 
         Ok(Self {
             base_url,
@@ -130,6 +178,7 @@ impl SquidAdapter {
             client,
             retry_policy: RetryPolicy::default(),
             idempotency_key_prefix,
+            update_existing,
         })
     }
 
@@ -158,17 +207,106 @@ impl SquidAdapter {
         }
     }
 
+    /// Key for a write whose content may change between runs: the record key
+    /// plus a hash of the payload.
+    fn content_key(&self, entity_id: &str, payload: &Value) -> String {
+        let base = self.idempotency_key(entity_id);
+        let hash = crate::idempotency::content_hash(payload);
+        let keep = 255usize.saturating_sub(hash.len() + 1);
+        format!("{}:{hash}", base.chars().take(keep).collect::<String>())
+    }
+
     fn send(&self, payload: &Value, idempotency_key: &str) -> Result<Value, AdapterError> {
         let url = format!("{}/rest/{}", self.base_url, self.object.path());
+        self.request(
+            reqwest::Method::POST,
+            &url,
+            &[],
+            Some(payload),
+            idempotency_key,
+        )
+    }
 
+    /// Id of the oldest live record whose natural key equals `value`.
+    fn find_existing(
+        &self,
+        value: &str,
+        correlation_id: &str,
+    ) -> Result<Option<String>, AdapterError> {
+        let url = format!("{}/rest/{}", self.base_url, self.object.path());
+        // Squid's filter grammar has no escapes: quote with whichever quote
+        // character the value does not contain.
+        let quote = match (value.contains('"'), value.contains('\'')) {
+            (false, _) => '"',
+            (true, false) => '\'',
+            (true, true) => {
+                return Err(AdapterError::ValidationError(
+                    "natural key contains both quote characters and cannot be looked up"
+                        .to_string(),
+                ))
+            }
+        };
+        let filter = format!(
+            "{}[eq]:{quote}{value}{quote}",
+            self.object.natural_key_field()
+        );
+        let query = [
+            ("filter", filter),
+            ("order_by", "createdAt[AscNullsFirst]".to_string()),
+            ("limit", "1".to_string()),
+        ];
+        let response = self.request(reqwest::Method::GET, &url, &query, None, correlation_id)?;
+        Ok(response
+            .get("data")
+            .and_then(|data| data.get(self.object.path()))
+            .and_then(Value::as_array)
+            .and_then(|records| records.first())
+            .and_then(|record| record.get("id"))
+            .and_then(Value::as_str)
+            .map(str::to_string))
+    }
+
+    fn write(&self, entity_id: &str, payload: &Value) -> Result<Write, AdapterError> {
+        if !self.update_existing {
+            return self
+                .send(payload, &self.idempotency_key(entity_id))
+                .map(Write::Created);
+        }
+        let key = self.content_key(entity_id, payload);
+        let existing = match self.object.natural_key(payload) {
+            Some(value) => self.find_existing(&value, &key)?,
+            None => None,
+        };
+        match existing {
+            Some(id) => {
+                let url = format!("{}/rest/{}/{id}", self.base_url, self.object.path());
+                self.request(reqwest::Method::PATCH, &url, &[], Some(payload), &key)
+                    .map(Write::Updated)
+            }
+            None => self.send(payload, &key).map(Write::Created),
+        }
+    }
+
+    fn request(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+        query: &[(&str, String)],
+        payload: Option<&Value>,
+        idempotency_key: &str,
+    ) -> Result<Value, AdapterError> {
         self.retry_policy.execute_blocking(|| {
             let mut request = self
                 .client
-                .post(&url)
+                .request(method.clone(), url)
                 .header("Accept", "application/json")
-                .header("Idempotency-Key", idempotency_key)
                 .header("X-Correlation-Id", idempotency_key)
-                .json(payload);
+                .query(query);
+            if let Some(payload) = payload {
+                request = request
+                    .header("Idempotency-Key", idempotency_key)
+                    .json(payload);
+            }
 
             for (key, value) in &self.headers {
                 request = request.header(key.as_str(), value.as_str());
@@ -228,6 +366,11 @@ fn build_headers(auth: &AuthMethod) -> Result<HashMap<String, String>, AdapterEr
         AuthMethod::OAuth { .. } => {
             return Err(AdapterError::InvalidConfiguration(
                 "Squid destinations use a bearer API key, not OAuth".to_string(),
+            ));
+        }
+        AuthMethod::None => {
+            return Err(AdapterError::InvalidConfiguration(
+                "Squid destinations require a bearer API key".to_string(),
             ));
         }
     }
@@ -383,12 +526,15 @@ impl DestinationAdapter for SquidAdapter {
                 });
             }
         };
-        let key = self.idempotency_key(&entity.id);
-        match self.send(&payload, &key) {
-            Ok(response) => {
+        match self.write(&entity.id, &payload) {
+            Ok(write) => {
+                let (response, response_key) = match &write {
+                    Write::Created(response) => (response, self.object.response_key()),
+                    Write::Updated(response) => (response, self.object.update_response_key()),
+                };
                 let external_id = response
                     .get("data")
-                    .and_then(|data| data.get(self.object.response_key()))
+                    .and_then(|data| data.get(response_key))
                     .and_then(|record| record.get("id"))
                     .and_then(Value::as_str)
                     .map(str::to_string);
@@ -635,5 +781,140 @@ mod tests {
         let body: Value = serde_json::from_str(&request.body).unwrap();
         assert_eq!(body["name"], "Acme");
         assert_eq!(body["domainName"]["primaryLinkUrl"], "https://acme.example");
+    }
+
+    fn updating(server: &MockHttpServer) -> SquidAdapter {
+        let mut cfg = config(server);
+        cfg.insert("update_existing".to_string(), json!(true));
+        SquidAdapter::new(
+            &cfg,
+            AuthMethod::Bearer {
+                token: "test-token".to_string(),
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn update_existing_patches_the_matching_person() {
+        let server = MockHttpServer::start_sequence(vec![
+            (
+                200,
+                r#"{"data":{"people":[{"id":"squid-7"}]},"totalCount":1}"#.to_string(),
+            ),
+            (
+                200,
+                r#"{"data":{"updatePerson":{"id":"squid-7"}}}"#.to_string(),
+            ),
+        ]);
+        let result = updating(&server).upsert(&person(), &[]).unwrap();
+        assert!(result.success, "{:?}", result.error_message);
+        assert_eq!(result.external_id.as_deref(), Some("squid-7"));
+
+        let requests = server.requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].method, "GET");
+        assert!(
+            requests[0].path.starts_with("/rest/people?"),
+            "{}",
+            requests[0].path
+        );
+        assert!(
+            requests[0]
+                .path
+                .contains("emails.primaryEmail%5Beq%5D%3A%22ada%40example.com%22"),
+            "{}",
+            requests[0].path
+        );
+        assert!(!requests[0].headers.contains_key("idempotency-key"));
+        assert_eq!(requests[1].method, "PATCH");
+        assert_eq!(requests[1].path, "/rest/people/squid-7");
+        let key = &requests[1].headers["idempotency-key"];
+        assert!(key.starts_with("pyreverseetl:people:row-1:"), "{key}");
+        let body: Value = serde_json::from_str(&requests[1].body).unwrap();
+        assert_eq!(body["jobTitle"], "Engineer");
+    }
+
+    #[test]
+    fn update_existing_creates_when_nothing_matches() {
+        let server = MockHttpServer::start_sequence(vec![
+            (200, r#"{"data":{"people":[]},"totalCount":0}"#.to_string()),
+            (
+                201,
+                r#"{"data":{"createPerson":{"id":"squid-8"}}}"#.to_string(),
+            ),
+        ]);
+        let result = updating(&server).upsert(&person(), &[]).unwrap();
+        assert!(result.success, "{:?}", result.error_message);
+        assert_eq!(result.external_id.as_deref(), Some("squid-8"));
+        let requests = server.requests();
+        assert_eq!(requests[1].method, "POST");
+        assert_eq!(requests[1].path, "/rest/people");
+    }
+
+    #[test]
+    fn update_keys_change_with_content_and_repeat_for_retries() {
+        let server = MockHttpServer::start_sequence(vec![(
+            200,
+            r#"{"data":{"people":[]},"totalCount":0}"#.to_string(),
+        )]);
+        let adapter = updating(&server);
+        let original = person_payload(&person()).unwrap();
+        let changed =
+            person_payload(&person().add_attribute("job_title", json!("Director"))).unwrap();
+        assert_eq!(
+            adapter.content_key("row-1", &original),
+            adapter.content_key("row-1", &original)
+        );
+        assert_ne!(
+            adapter.content_key("row-1", &original),
+            adapter.content_key("row-1", &changed)
+        );
+    }
+
+    #[test]
+    fn company_without_domain_is_created_without_lookup() {
+        let server = MockHttpServer::start(201, r#"{"data":{"createCompany":{"id":"c-1"}}}"#);
+        let mut cfg = config(&server);
+        cfg.insert("object".to_string(), json!("companies"));
+        cfg.insert("update_existing".to_string(), json!(true));
+        let adapter = SquidAdapter::new(
+            &cfg,
+            AuthMethod::Bearer {
+                token: "t".to_string(),
+            },
+        )
+        .unwrap();
+        let entity =
+            Entity::new(EntityType::Company, "id", "c-row").add_attribute("name", json!("Acme"));
+        assert!(adapter.upsert(&entity, &[]).unwrap().success);
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "POST");
+    }
+
+    #[test]
+    fn update_existing_must_be_a_boolean() {
+        let server = MockHttpServer::start(201, "{}");
+        let mut cfg = config(&server);
+        cfg.insert("update_existing".to_string(), json!("yes"));
+        let error = SquidAdapter::new(
+            &cfg,
+            AuthMethod::Bearer {
+                token: "t".to_string(),
+            },
+        )
+        .err()
+        .expect("rejected");
+        assert!(error.to_string().contains("update_existing"));
+    }
+
+    #[test]
+    fn no_auth_is_rejected_for_squid() {
+        let server = MockHttpServer::start(201, "{}");
+        let error = SquidAdapter::new(&config(&server), AuthMethod::None)
+            .err()
+            .expect("rejected");
+        assert!(error.to_string().contains("bearer API key"));
     }
 }

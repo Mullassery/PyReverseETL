@@ -82,6 +82,9 @@ pub enum AuthMethod {
     Basic { username: String, password: String },
     /// Bearer token
     Bearer { token: String },
+    /// No credentials. Only destinations that do not need auth (an internal
+    /// or signature-verified webhook) accept it; CRM adapters reject it.
+    None,
 }
 
 /// Upsert mode

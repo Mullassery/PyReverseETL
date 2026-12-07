@@ -443,6 +443,22 @@ mod tests {
     }
 
     #[test]
+    fn no_auth_sends_no_authorization_header() {
+        let server = MockHttpServer::start(200, "{}");
+        let mut config = HashMap::new();
+        config.insert("url".to_string(), json!(server.base_url.clone()));
+        let adapter = WebhookAdapter::new(&config, AuthMethod::None).unwrap();
+        adapter.authenticate().unwrap();
+
+        let entity = Entity::new(crate::entity::EntityType::Customer, "id", "cust_1")
+            .add_attribute("ltv", json!(10));
+        assert!(adapter.upsert(&entity, &[]).unwrap().success);
+        let req = server.last_request().unwrap();
+        assert!(!req.headers.contains_key("authorization"));
+        assert!(!req.headers.contains_key("x-api-key"));
+    }
+
+    #[test]
     fn upsert_without_mappings_passes_entity_attributes_through() {
         let server = MockHttpServer::start(200, "{}");
         let mut config = HashMap::new();

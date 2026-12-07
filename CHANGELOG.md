@@ -14,6 +14,16 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-07
+
+### Added
+- Squid destination: opt-in `update_existing`. A person is found by primary
+  email and a company by domain, then updated with `PATCH`; no match is
+  created. Write keys include a payload hash, so a changed record no longer
+  fails with a 409. The default stays create-only.
+- Webhook destination: `auth` is optional, and `{"type": "none"}` is accepted.
+  Squid still requires a bearer key.
+
 ## [3.6.1] - 2026-12-07
 
 ### Security

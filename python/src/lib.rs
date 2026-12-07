@@ -347,6 +347,7 @@ fn build_auth(config: &Value) -> PyResult<AdapterAuth> {
             client_secret: get_str(auth, "client_secret")?.to_string(),
             refresh_token: get_str_opt(auth, "refresh_token").map(|s| s.to_string()),
         }),
+        "none" => Ok(AdapterAuth::None),
         other => Err(py_err(format!("unsupported auth type '{other}'"))),
     }
 }
@@ -390,7 +391,14 @@ fn build_destination_spec(destination_type: &str, config: &Value) -> PyResult<De
         "s3" => Ok(DestinationSpec::S3(build_object_storage_config(config)?)),
         "webhook" => Ok(DestinationSpec::Webhook {
             config: json_object_to_map(config),
-            auth: build_auth(config)?,
+            // A webhook may need no credentials (internal endpoint, or one
+            // that verifies a payload signature instead): `auth` is optional
+            // here and `{"type": "none"}` is accepted explicitly.
+            auth: if config.get("auth").is_some() {
+                build_auth(config)?
+            } else {
+                AdapterAuth::None
+            },
         }),
         "salesforce" => Ok(DestinationSpec::Salesforce {
             config: json_object_to_map(config),

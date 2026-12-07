@@ -79,14 +79,14 @@ offered as an option and not silently faked.
 | PostgreSQL | source + destination | Real, via [`sqlx`](https://github.com/launchbadge/sqlx). Generic-schema read/write, incremental reads, upsert. Verified with a real Postgres container. |
 | MySQL | source + destination | Real, via `sqlx`. Same capabilities as Postgres. Verified with a real MySQL container. |
 | S3 / S3-compatible object storage (MinIO, etc.) | source + destination | Real, via [`aws-sdk-s3`](https://github.com/awslabs/aws-sdk-rust), with a custom-endpoint / path-style option for MinIO. JSON-lines and CSV implemented; Parquet/Avro/ORC/Iceberg/Delta return an explicit "not implemented" error rather than silently no-op'ing. Verified with a real MinIO container. |
-| Webhook | destination | Real HTTP POST/PATCH/DELETE via `reqwest`, with real auth headers (Bearer/API key/Basic) and JSON payload construction. |
+| Webhook | destination | Real HTTP POST/PATCH/DELETE via `reqwest`, with real auth headers (Bearer/API key/Basic), or none: omit `auth` or send `{"type": "none"}` for an internal or signature-verified endpoint. |
 | SQLite (`python/pyreverseetl/connectors.py`) | source + destination | Real local reads/writes via stdlib `sqlite3`, exposed through the Python connector-plugin path (`run_with_connector`), **not** the Rust `run_sync` engine. |
 | DuckDB (`python/pyreverseetl/connectors.py`) | source + destination | Optional real local reads/writes via `duckdb`, including append/replace/upsert, tested against temporary database files. Python plugin path only; install with `PyReverseETL[duckdb]`. |
 | Postgres (`python/pyreverseetl/connectors.py`) | source + destination | Optional `psycopg` skeleton for a local server, including read/append/replace/upsert. Python plugin path only; not live-warehouse support. Install with `PyReverseETL[postgres]`. |
 | CRM (`core/src/adapters/salesforce.rs`) | destination | Real REST API client: OAuth2 token exchange, object-based create/upsert-by-external-ID/delete/describe. Verified against a local mock HTTP server. |
 | CRM (`core/src/adapters/hubspot.rs`) | destination | Real v3-style REST API client (create, upsert-by-ID-property, delete, properties/schema). Verified against a mock server. |
 | Marketing automation (`core/src/adapters/marketo.rs`) | destination | Real REST API client (identity token endpoint, bulk lead create/update, delete, describe). Verified against a mock server. |
-| CRM (`core/src/adapters/squid.rs`) | destination | Real Squid-CRM REST create for people/companies with a stable per-record `Idempotency-Key` and `X-Correlation-Id`; response replay, body-hash conflict handling, Bearer auth, and allowlisted payloads. Verified against a mock server. Standard-object creates do not update existing records. |
+| CRM (`core/src/adapters/squid.rs`) | destination | Real Squid-CRM REST create for people/companies with a stable per-record `Idempotency-Key` and `X-Correlation-Id`; response replay, body-hash conflict handling, Bearer auth, and allowlisted payloads. Opt-in `update_existing` finds a person by email or a company by domain and PATCHes it. Verified against a mock server and a live Squid. |
 | Other cloud object storage backends | source + destination | **Not implemented.** Returns an explicit error instead of a fake success. |
 | StatGuardian gate | pre-sync gate | Wired in the CLI `execute-activation` path (`--statguardian-url` live `/validate`, or `--validation-report`); not in the Rust `run_sync` core. |
 | Kafka, HDFS, Spark/PySpark transforms, CLI dashboard | — | Present from earlier work, out of scope for this pass, not wired into `execute`/`run_sync`. Treat as experimental. |
@@ -358,6 +358,7 @@ result = pyreverseetl.run_sync(
         "base_url": "http://localhost:3000",
         "object": "people",
         "idempotency_key_prefix": "warehouse-people",
+        "update_existing": True,
         "auth": {"type": "bearer", "token": "squid-api-key"},
     }),
 )
@@ -366,17 +367,23 @@ print(result.rows_written, result.rows_failed)
 
 The field allowlist is intentionally small: people forward `first_name`,
 `last_name`, `email`, `phone`, `job_title`, and `company_id`; companies
-forward `name` and `domain`. Other source columns are not sent. Standard
-Squid object creates are create-only, so a changed source record needs an
-explicit update workflow rather than being silently re-created.
+forward `name` and `domain`. Other source columns are not sent.
 
-How a re-run is counted: a record whose allowlisted fields are unchanged is a
-replay (Squid returns the stored response) and counts in `rows_written`, though
-nothing new was written. A record whose allowlisted fields changed gets a
-`409` idempotency conflict and counts in `rows_failed`. A change only to columns
-outside the allowlist is not sent at all, so it replays too. Until
-PyReverseETL has an update path, push changes to existing records through
-Squid's own API. A fresh `idempotency_key_prefix` would create duplicates.
+`update_existing` (default `false`) chooses between two modes:
+
+| Mode | Unchanged record re-sent | Changed record re-sent |
+| --- | --- | --- |
+| `false` (create-only) | Replay of Squid's stored response; counts in `rows_written` | `409` idempotency conflict; counts in `rows_failed` |
+| `true` | Lookup, then a replayed write; counts in `rows_written` | Lookup by natural key, then `PATCH /rest/{object}/{id}`; counts in `rows_written` |
+
+With `update_existing`, the adapter looks a person up by primary email
+(`emails.primaryEmail`) and a company by domain (`domainName.primaryLinkUrl`,
+Squid-CRM 4983b92 or later) and updates the oldest live match. No match is
+created. Each write's `Idempotency-Key` is the record key plus a hash of the
+payload, so a retry replays and a change is a distinct write. A company with no
+domain has no natural key and is always created. A changed email is a new
+natural key, so it creates a new person rather than renaming the old one.
+A change only to columns outside the allowlist is not sent at all.
 
 ### Reliability features
 
