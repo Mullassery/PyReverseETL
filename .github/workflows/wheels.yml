@@ -1,0 +1,88 @@
+name: Wheels
+
+# Builds release wheels for Linux (manylinux x86_64) and macOS (arm64 and
+# x86_64), CPython 3.9-3.13, plus the sdist, on version tags or by hand.
+# Publishing uses PyPI trusted publishing and runs only when the repository
+# variable PYPI_TRUSTED_PUBLISHING is "true" (set it once the publisher for
+# this workflow and the `pypi` environment is configured on PyPI). Until
+# then, download the `dist-*` artifacts and upload them with twine.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: x86_64
+          manylinux: '2_28'
+          rust-toolchain: '1.97'
+          # rdkafka builds librdkafka from source (cmake, vendored OpenSSL, GSSAPI).
+          before-script-linux: |
+            dnf install -y cmake perl-IPC-Cmd perl-FindBin cyrus-sasl-devel krb5-devel zlib-devel
+          args: --release --out dist --interpreter 3.9 3.10 3.11 3.12 3.13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/*.whl
+
+  macos:
+    runs-on: macos-15
+    strategy:
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.9
+            3.10
+            3.11
+            3.12
+            3.13
+      - run: brew install cmake
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          rust-toolchain: '1.97'
+          args: --release --out dist --interpreter 3.9 3.10 3.11 3.12 3.13
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-${{ matrix.target }}
+          path: dist/*.whl
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+
+  publish:
+    needs: [linux, macos, sdist]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PYPI_TRUSTED_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
