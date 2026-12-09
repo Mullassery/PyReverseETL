@@ -16,5 +16,5 @@ jobs:
         with:
           python-version: "3.12"
       # Pinned to the PyPrivacyCore release that understands TODO placeholders.
-      - run: pip install "pyprivacycore[yaml]>=0.2,<0.3"
+      - run: pip install "pyprivacycore[yaml]>=0.3,<0.4"
       - run: pyprivacycore validate privacy/

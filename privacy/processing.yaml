@@ -16,8 +16,11 @@ processing_activities:
       Reads audiences from a warehouse and writes them to destinations. With
       --consent-policy each record's consent.v1 record is re-checked before
       export and on every replay; with --erasure-policy people erased through
-      PyDSR are dropped and purged from the dead-letter queue. Both checks run
-      only when configured.
+      PyDSR are dropped and purged from the dead-letter queue; with
+      --restriction-policy people with a PyDSR restriction or objection are
+      left out. These checks run only when configured. pyreverseetl
+      retention applies the deployment's retention plan to the dead-letter
+      queue and idempotency store (privacy/retention-targets.yaml).
     data_categories: [direct_identifier, online_identifier, inferred]
     data_subject_categories: [customers, prospects]
     purposes: [advertising, marketing_email, personalization]
@@ -34,3 +37,4 @@ processing_activities:
     profiling: {enabled: false}
     security:
       access_control: destination credentials per activation
+      encryption_at_rest: "TODO(controller): the DLQ and idempotency SQLite files are plain; encrypt the disk they sit on"

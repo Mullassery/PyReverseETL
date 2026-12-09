@@ -116,6 +116,10 @@ pub struct ExecuteOptions {
     /// the DLQ. Rows already in the DLQ for erased people are purged.
     /// `None` disables the check.
     pub erasure: Option<crate::erasure::ErasurePolicy>,
+    /// When set, records of people with an active PyDSR restriction
+    /// (Art. 18) or objection (Art. 21) covering this export are left out.
+    /// Unlike erasure, their dead-letter rows are kept. `None` disables it.
+    pub restriction: Option<crate::erasure::ErasurePolicy>,
 }
 
 /// The real result of a sync: actual counts, actual timestamps -- never
@@ -166,6 +170,9 @@ pub struct ExecutionResult {
     pub rows_suppressed_erasure: u64,
     /// Dead-letter rows purged this run because their person was erased.
     pub rows_purged_dlq_erasure: u64,
+    /// Records left out because the person's processing is restricted
+    /// (see `ExecuteOptions::restriction`). Never dead-lettered.
+    pub rows_suppressed_restriction: u64,
     pub compliance_violations: Vec<String>,
     pub started_at: chrono::DateTime<Utc>,
     pub completed_at: chrono::DateTime<Utc>,
@@ -198,6 +205,11 @@ async fn execute_with_records(
     // checked, not previewed, not quarantined -- and any old quarantine rows
     // for them are purged.
     let (records, rows_suppressed_erasure) = match &options.erasure {
+        Some(policy) => policy.gate(records),
+        None => (records, 0),
+    };
+    // Restriction next: left out of this export, never quarantined.
+    let (records, rows_suppressed_restriction) = match &options.restriction {
         Some(policy) => policy.gate(records),
         None => (records, 0),
     };
@@ -377,6 +389,7 @@ async fn execute_with_records(
         consent_suppressions,
         rows_suppressed_erasure,
         rows_purged_dlq_erasure,
+        rows_suppressed_restriction,
         rows_written,
         rows_failed,
         dry_run: options.dry_run,
@@ -948,6 +961,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -997,6 +1011,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1036,6 +1051,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1096,6 +1112,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1145,6 +1162,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1166,6 +1184,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1193,6 +1212,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1244,6 +1264,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1267,6 +1288,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1300,6 +1322,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1348,6 +1371,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1377,6 +1401,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1427,6 +1452,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )
@@ -1452,6 +1478,7 @@ mod tests {
                 dlq_store_path: None,
                 consent: None,
                 erasure: None,
+                restriction: None,
             },
             &lineage,
         )

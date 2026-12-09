@@ -1,0 +1,26 @@
+# What PyReverseETL can clean up under the deployment's retention policy
+# (PyPrivacyCore retention-targets.v1). The deployment's retention file sets
+# the periods;
+#   pyprivacycore retention-plan privacy/retention-targets.yaml --retention <file> \
+#     | pyreverseetl retention --dlq-store <dlq.db> --idempotency-store <idem.db>
+# applies them (python/pyreverseetl/retention.py).
+schema: retention-targets.v1
+repository: PyReverseETL
+activity: prx_audience_activation
+policy: prx_dead_letter_queue
+targets:
+  - id: dead_letters
+    description: Records that failed to sync, kept with their payload for replay.
+    data_category: direct_identifier
+    purpose: advertising
+    clock: dead_letters.failed_at
+    actions: [DELETE]
+  - id: synced_records
+    description: >-
+      Idempotency store: destination, record id and content hash of each
+      record already sent. A deleted row is re-sent on the next run if the
+      record is still in the audience.
+    data_category: online_identifier
+    purpose: advertising
+    clock: synced_records.synced_at
+    actions: [DELETE]

@@ -36,7 +36,7 @@ def database():
     if _psql(DATABASE, "select 1").returncode != 0:
         subprocess.run(["createdb", "-h", "127.0.0.1", DATABASE], check=False)
     # One table per test file, so their row counts never interfere.
-    for table in ("audience_consent", "audience_erasure"):
+    for table in ("audience_consent", "audience_erasure", "audience_restriction"):
         created = _psql(
             DATABASE,
             f"CREATE TABLE IF NOT EXISTS {table} (id text primary key, segment text, consent jsonb)",

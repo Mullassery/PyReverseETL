@@ -169,6 +169,7 @@ class CLIInterface:
         destination_config: dict | None = None,
         consent_policy: dict | None = None,
         erasure_policy: dict | None = None,
+        restriction_policy: dict | None = None,
     ) -> dict:
         """Create an activation (workflow -> destination mapping).
 
@@ -194,6 +195,10 @@ class CLIInterface:
                 Records of erased people are dropped before export, never
                 dead-lettered, and purged from the DLQ. The HMAC key is read
                 from $PYDSR_ERASURE_KEY (or the policy's "key_env").
+            restriction_policy: Optional PyDSR restriction check (PyDSR 0.3+),
+                same shape plus an optional "scope" naming this export's use,
+                e.g. "direct_marketing". People with an active restriction or
+                objection covering it are left out and not dead-lettered.
 
         Returns:
             JSON response with activation details
@@ -216,6 +221,8 @@ class CLIInterface:
             self.activations[activation_id]["consent_policy"] = consent_policy
         if erasure_policy:
             self.activations[activation_id]["erasure_policy"] = erasure_policy
+        if restriction_policy:
+            self.activations[activation_id]["restriction_policy"] = restriction_policy
         self._save_state()
         return {
             "status": "success",
@@ -336,6 +343,8 @@ class CLIInterface:
         consent_policy_json = json.dumps(consent_policy) if consent_policy else None
         erasure_policy = activation.get("erasure_policy")
         erasure_policy_json = json.dumps(erasure_policy) if erasure_policy else None
+        restriction_policy = activation.get("restriction_policy")
+        restriction_policy_json = json.dumps(restriction_policy) if restriction_policy else None
 
         if statguardian_url:
             try:
@@ -352,6 +361,7 @@ class CLIInterface:
                     dlq_store_path=None,
                     consent_policy=consent_policy_json,
                     erasure_policy=erasure_policy_json,
+                    restriction_policy=restriction_policy_json,
                 )
             except Exception as exc:  # noqa: BLE001
                 return {
@@ -385,6 +395,7 @@ class CLIInterface:
                 dlq_store_path=dlq_store_path,
                 consent_policy=consent_policy_json,
                 erasure_policy=erasure_policy_json,
+                restriction_policy=restriction_policy_json,
             )
         except Exception as e:  # noqa: BLE001 - surface real engine errors verbatim
             return {
@@ -407,6 +418,7 @@ class CLIInterface:
                 "consent_suppressions": dict(result.consent_suppressions),
                 "rows_suppressed_erasure": result.rows_suppressed_erasure,
                 "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
+                "rows_suppressed_restriction": result.rows_suppressed_restriction,
                 "dry_run_preview": [json.loads(p) for p in result.dry_run_preview],
                 "compliance_violations": result.compliance_violations,
                 "schema_changes": result.schema_changes,
@@ -431,6 +443,7 @@ class CLIInterface:
             "consent_suppressions": dict(result.consent_suppressions),
             "rows_suppressed_erasure": result.rows_suppressed_erasure,
             "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
+                "rows_suppressed_restriction": result.rows_suppressed_restriction,
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "destination": activation["destination"],
@@ -453,6 +466,7 @@ class CLIInterface:
             "consent_suppressions": dict(result.consent_suppressions),
             "rows_suppressed_erasure": result.rows_suppressed_erasure,
             "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
+                "rows_suppressed_restriction": result.rows_suppressed_restriction,
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "duration_ms": result.duration_ms,
@@ -610,6 +624,7 @@ def main():
             destination_config = _parse_config_arg(sys.argv, "--dest-config")
             consent_policy = _parse_config_arg(sys.argv, "--consent-policy")
             erasure_policy = _parse_config_arg(sys.argv, "--erasure-policy")
+            restriction_policy = _parse_config_arg(sys.argv, "--restriction-policy")
 
             result = cli.create_activation(
                 activation_id,
@@ -619,6 +634,7 @@ def main():
                 destination_config,
                 consent_policy=consent_policy,
                 erasure_policy=erasure_policy,
+                restriction_policy=restriction_policy,
             )
             print(json.dumps(result))
 
@@ -731,6 +747,35 @@ def main():
             result = cli.get_lineage(fmt)
             print(json.dumps(result) if fmt != "dot" else result.get("lineage", ""))
 
+        elif command == "retention":
+            # pyreverseetl retention [plan.json] [--dlq-store F] [--idempotency-store F] [--dry-run]
+            from .retention import apply_plan
+
+            def _opt(flag):
+                if flag not in sys.argv:
+                    return None
+                idx = sys.argv.index(flag)
+                if idx + 1 >= len(sys.argv):
+                    print(json.dumps({"error": f"{flag} requires a file path"}))
+                    sys.exit(1)
+                return sys.argv[idx + 1]
+
+            dlq = _opt("--dlq-store")
+            idem = _opt("--idempotency-store")
+            values = {dlq, idem}
+            positional = [a for a in sys.argv[2:] if not a.startswith("--") and a not in values]
+            if positional:
+                with open(positional[0], encoding="utf-8") as handle:
+                    plan = json.load(handle)
+            else:
+                plan = json.load(sys.stdin)
+            try:
+                report = apply_plan(plan, dlq_store=dlq, idempotency_store=idem, dry_run="--dry-run" in sys.argv)
+            except ValueError as exc:
+                print(json.dumps({"error": str(exc)}))
+                sys.exit(2)
+            print(json.dumps(report, indent=2))
+
         elif command == "help":
             print_help()
 
@@ -783,7 +828,7 @@ COMMANDS:
             pyreverseetl create-workflow ltv_sync "LTV to CRM" postgres customers \\
                 --source-config '{"host":"localhost","port":5432,"database":"crm","username":"postgres","password":"postgres"}'
 
-    create-activation <activation_id> <workflow_id> <destination> [sync_mode] [--dest-config <json|@file>] [--consent-policy <json|@file>] [--erasure-policy <json|@file>]
+    create-activation <activation_id> <workflow_id> <destination> [sync_mode] [--dest-config <json|@file>] [--consent-policy <json|@file>] [--erasure-policy <json|@file>] [--restriction-policy <json|@file>]
         Map workflow to destination (batch, incremental, streaming)
         - activation_id: Unique identifier (required)
         - workflow_id: Workflow to activate (required)
@@ -832,6 +877,15 @@ COMMANDS:
             pyreverseetl execute ltv_to_hook --schema-store .pyreverseetl/schema.db
             pyreverseetl execute ltv_to_hook --idempotency-store .pyreverseetl/idempotency.db
             pyreverseetl execute ltv_to_hook --dlq-store .pyreverseetl/dlq.db
+
+    retention [plan.json] [--dlq-store <path>] [--idempotency-store <path>] [--dry-run]
+        Apply a PyPrivacyCore retention-plan.v1 (stdin by default): deletes
+        dead letters and idempotency rows at or before each cutoff. Prints
+        counts only.
+
+        Example:
+            pyprivacycore retention-plan privacy/retention-targets.yaml --retention retention.yaml \\
+                | pyreverseetl retention --dlq-store dlq.db --idempotency-store idem.db
 
     status <run_id>
         Get status of a sync run

@@ -14,6 +14,18 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-09
+
+### Added
+- Restriction policy (`create-activation --restriction-policy`,
+  `run_sync(restriction_policy=...)`): people with an active PyDSR 0.3
+  restriction or objection (scope `all` or the policy's `scope`) are left
+  out of the export and not dead-lettered; their DLQ rows are kept. New
+  result field `rows_suppressed_restriction`.
+- `pyreverseetl retention`: applies a PyPrivacyCore `retention-plan.v1` to
+  the dead-letter queue and idempotency store, reporting counts only.
+  `privacy/retention-targets.yaml` declares the targets.
+
 ## [3.8.0] - 2026-12-07
 
 ### Added

@@ -471,6 +471,45 @@ On every run, before the consent check:
 
 The Python binding takes the same policy as `run_sync(erasure_policy=json.dumps({...}))`.
 
+### Restrictions and objections (PyDSR)
+
+PyDSR 0.3 also records Art. 18 restrictions and Art. 21 objections. A
+restriction policy reads that list from the same registry:
+
+```bash
+pyreverseetl create-activation act wf squid \
+  --restriction-policy '{"registry": "/var/lib/pydsr/erasure.db", "identifiers": {"email": "email"}, "scope": "direct_marketing"}'
+```
+
+- **Which entries apply.** Active entries (not lifted) whose scope is `all` or the policy's `scope`.
+  Without `scope`, every active entry applies. A JSON export works too: objects with `fingerprint` and `scope`.
+- **What happens to matching records.** They are left out of the export and are not dead-lettered.
+  Unlike erasure, their existing dead-letter rows are kept: the data may still be stored, only not used.
+- **Counting.** Results report `rows_suppressed_restriction`.
+- **Python.** `run_sync(restriction_policy=...)`.
+
+### Retention
+
+`pyreverseetl retention` applies a [PyPrivacyCore](https://github.com/Mullassery/PyPrivacyCore)
+retention plan to the two local stores, as listed in
+[`privacy/retention-targets.yaml`](privacy/retention-targets.yaml):
+
+- the dead-letter queue (`dead_letters.failed_at`);
+- the idempotency store (`synced_records.synced_at`).
+
+```bash
+pyprivacycore retention-plan privacy/retention-targets.yaml --retention retention.yaml \
+  | pyreverseetl retention --dlq-store dlq.db --idempotency-store idem.db   # --dry-run to count only
+```
+
+- **Which rows.** Rows at or before the cutoff are deleted.
+- **Gaps.** A `REVIEW` item changes nothing.
+- **Missing stores.** A store not given is reported as `skipped`.
+- **Report.** Counts only.
+- **Re-sending.** A record whose idempotency row is deleted is sent again on the
+  next run if it is still in the audience.
+- **Scheduling.** Run it from cron; PyReverseETL does not schedule it.
+
 ### Compliance & PII handling
 
 `DefaultComplianceEngine` (`pyreverseetl_core::governance::compliance_rules`) applies real
