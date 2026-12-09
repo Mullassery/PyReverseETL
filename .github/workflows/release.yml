@@ -1,0 +1,174 @@
+name: Release
+
+# Builds wheels for Linux (manylinux_2_28 x86_64 and aarch64), macOS (arm64 and
+# x86_64) and the sdist; installs each wheel on its own OS
+# and imports `pyreverseetl`; then publishes to PyPI and attaches the files to the
+# GitHub release.
+# Windows is not built: librdkafka is built with GSSAPI/SASL, which has no Windows build.
+#
+# Runs on version tags (v*), by hand, and on pull requests that change this file
+# (build and smoke only). Publishing runs on tags, or by hand with publish=true,
+# and needs ONE of:
+#   - a PYPI_API_TOKEN (or PYPI_TOKEN) repository secret, or
+#   - a PyPI trusted publisher for this repo, workflow `release.yml` and
+#     environment `pypi`, plus the repository variable PYPI_TRUSTED_PUBLISHING=true.
+# Without either, the publish job stops after printing what is missing and the
+# wheels stay downloadable as run artifacts.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to PyPI
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, target: x86_64}
+          - {runner: ubuntu-24.04-arm, target: aarch64}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: '2_28'
+          before-script-linux: dnf install -y cmake perl-core cyrus-sasl-devel krb5-devel zlib-devel libcurl-devel
+          args: --release --out dist --interpreter 3.9 3.10 3.11 3.12 3.13 3.14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-${{ matrix.target }}
+          path: dist/*.whl
+
+  macos:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, target: aarch64-apple-darwin}
+          - {runner: macos-15-intel, target: x86_64-apple-darwin}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.9
+            3.10
+            3.11
+            3.12
+            3.13
+            3.14
+      - run: brew install cmake
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist --interpreter 3.9 3.10 3.11 3.12 3.13 3.14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-${{ matrix.target }}
+          path: dist/*.whl
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+
+  smoke:
+    needs: [linux, macos]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
+        python: ['3.9', '3.14']
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - name: Install the wheel built for this platform, then its dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-index --find-links dist --only-binary :all: --no-deps PyReverseETL
+          python -m pip install --find-links dist PyReverseETL
+      - name: Import
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: python -c "import pyreverseetl; print('pyreverseetl', getattr(pyreverseetl, '__version__', ''))"
+
+  publish:
+    needs: [smoke, sdist]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    env:
+      TOKEN: ${{ secrets.PYPI_API_TOKEN || secrets.PYPI_TOKEN }}
+      TRUSTED: ${{ vars.PYPI_TRUSTED_PUBLISHING }}
+    steps:
+      - name: Check a publishing method is configured
+        id: gate
+        run: |
+          if [ -n "$TOKEN" ] || [ "$TRUSTED" = "true" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Not publishing: add a PYPI_API_TOKEN secret, or configure a PyPI trusted publisher (workflow release.yml, environment pypi) and set PYPI_TRUSTED_PUBLISHING=true."
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.ok == 'true'
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        if: steps.gate.outputs.ok == 'true'
+        with:
+          password: ${{ env.TOKEN }}
+          skip-existing: true
+
+  github-release:
+    needs: [smoke, sdist]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
