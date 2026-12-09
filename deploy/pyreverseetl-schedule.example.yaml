@@ -1,0 +1,45 @@
+# pyreverseetl schedule deploy/pyreverseetl-schedule.example.yaml
+# Times are UTC. Each run is logged in <state>.ops.json (counts and outcomes only).
+schema: pyreverseetl-schedule.v1
+jobs:
+  - name: crm-sync
+    run: execute
+    every: 15m
+    with:
+      activation: warehouse_to_crm
+      dlq_store: /data/dlq.db
+      idempotency_store: /data/idempotency.db
+
+  - name: nightly-backup
+    run: backup
+    every: 1d
+    at: "02:00"
+    with: {dir: /backups, keep_days: 14, dlq_store: /data/dlq.db, idempotency_store: /data/idempotency.db}
+
+  # Retention periods are the deployment's decision (PyPrivacyCore policy file).
+  - name: retention
+    run: retention
+    every: 1d
+    at: "03:00"
+    with:
+      targets: /etc/pyreverseetl/privacy/retention-targets.yaml
+      policy: /etc/pyreverseetl/retention.yaml
+      dlq_store: /data/dlq.db
+      idempotency_store: /data/idempotency.db
+
+  - name: config-snapshot
+    run: config-export
+    every: 1h
+    with: {out: /backups/pyreverseetl-config.yaml}
+
+  - name: privacy-check
+    run: privacy-check
+    every: 1d
+    at: "06:00"
+    with: {backup_dir: /backups, backup_keep_days: 14, dlq_store: /data/dlq.db}
+
+  - name: breach-deadlines
+    run: command
+    every: 1h
+    with:
+      argv: [pyprivacycore, breach, check, /etc/pyreverseetl/breaches.yaml]

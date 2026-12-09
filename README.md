@@ -508,7 +508,37 @@ pyprivacycore retention-plan privacy/retention-targets.yaml --retention retentio
 - **Report.** Counts only.
 - **Re-sending.** A record whose idempotency row is deleted is sent again on the
   next run if it is still in the audience.
-- **Scheduling.** Run it from cron; PyReverseETL does not schedule it.
+- **Scheduling.** Run it from cron or from `pyreverseetl schedule` (below).
+
+### Operations: backups, config, checks and the scheduler
+
+| Command | What it does |
+|---|---|
+| `backup --dir D [--keep-days N] [--dlq-store F] [--idempotency-store F]` | Bundles the encrypted state file and the two SQLite stores (online backup) into one file, mode `0600`, encrypted with AES-256-GCM using `PYREVERSEETL_BACKUP_KEY` (32 bytes, base64; `--unencrypted` writes a plain tar). Deletes backups older than `--keep-days`; the newest always stays |
+| `restore FILE --yes [...]` | Puts the files back, then deletes dead letters of people erased since, using the erasure policies of both the restored and the replaced config |
+| `config-export [--out F]` | Workflows and activations as YAML (`pyreverseetl-config.v1`). Passwords, tokens, keys and secrets are written as `<redacted>` |
+| `config-import F [--dry-run]` | Upserts by id. A `<redacted>` value keeps the stored one; `token_env: NAME` (any secret field plus `_env`) reads it from the environment |
+| `privacy-check [--backup-dir D] [--plan P] [--dlq-store F]` | GDPR data checks with counts only; exits `1` if any fails |
+| `schedule FILE [--once \| --run NAME]` | Runs jobs from a `pyreverseetl-schedule.v1` file: forever, once for what is due (for cron), or one job now |
+
+**Privacy check.** It measures this deployment's data; it does not make or
+certify anything compliant.
+
+| Check | Fails or warns when |
+|---|---|
+| `erased_people_absent` | A dead letter holds the record of someone in an activation's PyDSR erasure registry (fail) |
+| `activations_check_erasures`, `activations_check_consent` | An activation to an external destination has no erasure or consent policy (warn) |
+| `retention_applied` | Rows are past their retention cutoff (warn; needs `--plan`) |
+| `backup_recent`, `backup_encrypted`, `backup_retention` | No backup in 36 hours, any unencrypted backup (fail), or backups older than the keep period (warn) |
+
+**Scheduler.** Jobs are `execute` (one activation), `backup`, `retention`,
+`config-export`, `privacy-check` and `command` (another tool, e.g.
+`pyprivacycore breach check`; its exit code is the outcome).
+[`deploy/pyreverseetl-schedule.example.yaml`](deploy/pyreverseetl-schedule.example.yaml)
+runs a sync every 15 minutes plus the nightly jobs. `every` takes `s`, `m`,
+`h` or `d`; `at: "HH:MM"` (UTC) pins daily jobs. Runs are logged in
+`<state>.ops.json` with outcomes and counts only. A failing job does not stop
+the others.
 
 ### Compliance & PII handling
 

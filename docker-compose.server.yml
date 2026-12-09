@@ -188,20 +188,22 @@ services:
           memory: 1G
 
   # ============================================================
-  # Backup Service
+  # Scheduler: syncs, encrypted backups, retention, privacy checks
+  # (pyreverseetl schedule; replaces a backup.sh that was never committed)
   # ============================================================
-  postgres-backup:
-    image: postgres:16-alpine
-    container_name: pyreverseetl-backup
+  scheduler:
+    image: ghcr.io/mullassery/pyreverseetl:latest
+    container_name: pyreverseetl-scheduler
     restart: always
     environment:
-      PGPASSWORD: ${DB_PASSWORD}
+      PYREVERSEETL_STATE_KEY: ${PYREVERSEETL_STATE_KEY}
+      PYREVERSEETL_BACKUP_KEY: ${PYREVERSEETL_BACKUP_KEY}
+    command: ["pyreverseetl", "schedule", "/etc/pyreverseetl/schedule.yaml"]
     volumes:
       - ./backups:/backups
-      - ./scripts/backup.sh:/backup.sh:ro
-    entrypoint: /bin/sh -c "while true; do /backup.sh; sleep 86400; done"
-    depends_on:
-      - postgres
+      - ./data:/data
+      - ./deploy/pyreverseetl-schedule.example.yaml:/etc/pyreverseetl/schedule.yaml:ro
+      - ./privacy:/etc/pyreverseetl/privacy:ro
     networks:
       - pyreverseetl
 

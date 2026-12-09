@@ -14,6 +14,24 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-09
+
+### Added
+- `pyreverseetl backup` / `restore`: one AES-256-GCM backup of the state
+  file and the DLQ and idempotency stores (`PYREVERSEETL_BACKUP_KEY`), with
+  pruning. Restore deletes dead letters of people erased since the backup.
+- `pyreverseetl config-export` / `config-import`: workflows and activations
+  as YAML with credentials redacted; `<field>_env` supplies them on import.
+- `pyreverseetl privacy-check`: erased people in the DLQ, activations
+  without erasure or consent policies, retention, backups. Counts only.
+- `pyreverseetl schedule`: runs activations and these jobs on a
+  `pyreverseetl-schedule.v1` schedule; `--once` for cron.
+- `pyyaml` is now a dependency.
+
+### Fixed
+- `docker-compose.server.yml` mounted a `scripts/backup.sh` that was never
+  committed; the service is replaced by the scheduler.
+
 ## [3.9.0] - 2026-12-09
 
 ### Added

@@ -776,6 +776,11 @@ def main():
                 sys.exit(2)
             print(json.dumps(report, indent=2))
 
+        elif command in ("backup", "restore", "config-export", "config-import", "privacy-check", "schedule"):
+            from .ops import main as ops_main
+
+            sys.exit(ops_main(cli, sys.argv[1:]))
+
         elif command == "help":
             print_help()
 
@@ -886,6 +891,23 @@ COMMANDS:
         Example:
             pyprivacycore retention-plan privacy/retention-targets.yaml --retention retention.yaml \\
                 | pyreverseetl retention --dlq-store dlq.db --idempotency-store idem.db
+
+    backup --dir <dir> [--keep-days N] [--dlq-store <path>] [--idempotency-store <path>] [--unencrypted]
+        Bundle the state file and stores into one AES-256-GCM backup
+        (PYREVERSEETL_BACKUP_KEY, 32 bytes base64), mode 0600; prune old ones.
+
+    restore <file> --yes [--dlq-store <path>] [--idempotency-store <path>]
+        Put a backup back, then purge erased people's dead letters.
+
+    config-export [--out <file>] | config-import <file> [--dry-run]
+        Workflows and activations as YAML; credentials are <redacted>.
+
+    privacy-check [--backup-dir <dir>] [--plan <plan.json>] [--dlq-store <path>]
+        GDPR data checks with counts only; exit 1 if any fails.
+
+    schedule <schedule.yaml> [--once | --run NAME]
+        Run activations, backups, retention, config snapshots, privacy checks
+        and other commands on a pyreverseetl-schedule.v1 schedule.
 
     status <run_id>
         Get status of a sync run
