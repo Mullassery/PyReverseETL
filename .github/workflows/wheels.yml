@@ -24,7 +24,7 @@ jobs:
           rust-toolchain: '1.97'
           # rdkafka builds librdkafka from source (cmake, vendored OpenSSL, GSSAPI).
           before-script-linux: |
-            dnf install -y cmake perl-IPC-Cmd perl-FindBin cyrus-sasl-devel krb5-devel zlib-devel
+            dnf install -y cmake perl-core cyrus-sasl-devel krb5-devel zlib-devel
           args: --release --out dist --interpreter 3.9 3.10 3.11 3.12 3.13
       - uses: actions/upload-artifact@v4
         with:
@@ -32,10 +32,14 @@ jobs:
           path: dist/*.whl
 
   macos:
-    runs-on: macos-15
+    # Native runners: librdkafka's SASL/GSSAPI build does not cross-compile.
+    runs-on: ${{ matrix.runner }}
     strategy:
+      fail-fast: false
       matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+        include:
+          - {runner: macos-15, target: aarch64-apple-darwin}
+          - {runner: macos-15-intel, target: x86_64-apple-darwin}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
