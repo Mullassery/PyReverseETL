@@ -1,6 +1,6 @@
 # Production Readiness Assessment: PyReverseETL
 
-**Repository:** /Users/georgimullassery/Desktop/Projects/PyReverseETL
+**Repository:** https://github.com/Mullassery/PyReverseETL
 **Assessment Date:** 2026-10-27T06:21:17Z
 **Assessment Type:** Read-only audit (no source code modifications)
 

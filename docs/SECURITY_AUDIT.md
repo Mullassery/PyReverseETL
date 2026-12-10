@@ -1,7 +1,7 @@
 # Security Vulnerability Audit - PyReverseETL
 
 **Audit Date:** 2026-10-27
-**Repository:** /Users/georgimullassery/Desktop/Projects/PyReverseETL
+**Repository:** https://github.com/Mullassery/PyReverseETL
 **Total Findings:** 15
 
 ## Summary

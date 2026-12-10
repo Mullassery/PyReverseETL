@@ -390,7 +390,7 @@ impl Default for DashboardConfig {
 ### Build the Project
 
 ```bash
-cd /Users/georgimullassery/PyReverseETL
+cd PyReverseETL
 cargo build --bin pyreverseetl-dashboard
 ```
 

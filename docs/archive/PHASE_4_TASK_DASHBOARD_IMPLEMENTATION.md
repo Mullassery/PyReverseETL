@@ -347,7 +347,7 @@ Pipeline stopped
 
 ```bash
 open -a Terminal <<'EOF'
-cd /Users/georgimullassery/PyReverseETL
+cd PyReverseETL
 cargo run --bin pyreverseetl-dashboard -- --server-url http://localhost:9999
 EOF
 ```
