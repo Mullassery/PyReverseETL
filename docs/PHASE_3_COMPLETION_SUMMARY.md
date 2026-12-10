@@ -204,7 +204,7 @@ Destination System (Salesforce/HubSpot/etc)
 PyReverseETL v1.5.0 integrates with:
 - **StatGuardian**: Data quality gates (validation policies)
 - **PyStreamMCP**: Query optimization (cost reduction)
-- **StreamPDF**: Document intelligence for context
+- **PyStreamPDF**: Document intelligence for context
 - **ClusterAudienceKit**: Customer segmentation targets
 - **OpenTelemetry**: Production observability
 

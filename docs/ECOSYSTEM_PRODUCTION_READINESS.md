@@ -11,8 +11,8 @@
 | **PyRoboFrames** | v0.1.0 | ✅ Complete | 8 | ✅ 85%+ | MLX dataloader, video decode |
 | **PyTokenCalc** | v0.8.0 | ✅ Phase 2 | 20 | ✅ 88%+ | Token counting, 20+ providers |
 | **PyVectorHound** | v1.0.0 | ✅ Complete | 15 | ✅ 90%+ | Retrieval debugger, root cause analysis |
-| **StreamXL** | v3.0.0 | ✅ Complete | 60 | ✅ 93%+ | Spreadsheet data engine |
-| **StreamPDF** | v2.0.0 | 🚧 Phase 3 | 35+ | ✅ 90%+ | PDF intelligence, enterprise features |
+| **PyStreamXL** | v3.0.0 | ✅ Complete | 60 | ✅ 93%+ | Spreadsheet data engine |
+| **PyStreamPDF** | v2.0.0 | 🚧 Phase 3 | 35+ | ✅ 90%+ | PDF intelligence, enterprise features |
 | **StreamMCP** | v2.0.0 | ✅ Complete | 50+ | ✅ 92%+ | Query optimization, cost reduction |
 | **OpenAnchor** | v0.1.0 | ✅ Phase 2 | 12 | ✅ 85%+ | Token intelligence for RAG/agents |
 
@@ -116,7 +116,7 @@
 
 ---
 
-#### 5. **StreamXL** v3.0.0
+#### 5. **PyStreamXL** v3.0.0
 **Status**: ✅ Enterprise-Ready (93%+)
 **Tests**: 60 passing
 **Maturity**: 2+ months production use
@@ -137,7 +137,7 @@
 
 ---
 
-#### 6. **StreamPDF** v2.0.0
+#### 6. **PyStreamPDF** v2.0.0
 **Status**: 🚧 Phase 3 In Progress (90%+)
 **Tests**: 35+ passing
 **Phase**: Enterprise features + security
@@ -284,7 +284,7 @@
 | Security | SOC2 | Pre-audit | ⏳ In progress |
 
 ### Deployment Distribution
-- **SaaS**: PrismNote, StreamXL, StreamMCP integration
+- **SaaS**: PrismNote, PyStreamXL, StreamMCP integration
 - **On-Prem**: StatGuardian, PyTokenCalc, PyReverseETL
 - **Open Source**: All 11 repos
 - **GitHub**: Mullassery org (verified)
@@ -298,11 +298,11 @@
 - ✅ PyReverseETL (post-v1.5.0)
 - ✅ StatGuardian
 - ✅ StreamMCP
-- ✅ StreamXL
+- ✅ PyStreamXL
 - ✅ PrismNote
 
 ### Yellow (Medium Risk - Minor Issues)
-- 🟡 StreamPDF (Phase 3 features in progress)
+- 🟡 PyStreamPDF (Phase 3 features in progress)
 - 🟡 PyTokenCalc (pre-1.0, planned cleanup)
 - 🟡 OpenAnchor (Phase 2, ramping up)
 
@@ -354,11 +354,11 @@
 - ✅ StatGuardian v1.0.0
 - ✅ StreamMCP v2.0.0
 - ✅ PrismNote v1.0.0
-- ✅ StreamXL v3.0.0
+- ✅ PyStreamXL v3.0.0
 - ⏳ PyReverseETL v1.5.0 (pending tests)
 
 ### Ready with Caution (90-94% readiness)
-- ✅ StreamPDF v2.0.0 (Phase 3 in progress)
+- ✅ PyStreamPDF v2.0.0 (Phase 3 in progress)
 - ✅ PyVectorHound v1.0.0
 - ✅ ClusterAudienceKit v1.0.0
 

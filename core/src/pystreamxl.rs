@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-/// Integration with StreamXL for spreadsheet-based data sources.
+/// Integration with PyStreamXL for spreadsheet-based data sources.
 ///
-/// PyReverseETL can activate data from StreamXL queries, models, and sheets.
+/// PyReverseETL can activate data from PyStreamXL queries, models, and sheets.
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreamXLSource {
-    /// StreamXL API base URL
+pub struct PyStreamXLSource {
+    /// PyStreamXL API base URL
     pub api_url: String,
     /// Sheet/table name to query
     pub sheet_name: String,
@@ -17,23 +17,23 @@ pub struct StreamXLSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreamXLConfig {
-    /// StreamXL API base URL (e.g., http://localhost:8001)
+pub struct PyStreamXLConfig {
+    /// PyStreamXL API base URL (e.g., http://localhost:8001)
     pub api_url: String,
     /// Default sheet access method (direct, query, model)
-    pub access_method: StreamXLAccessMethod,
+    pub access_method: PyStreamXLAccessMethod,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum StreamXLAccessMethod {
+pub enum PyStreamXLAccessMethod {
     Direct, // Read sheet directly
     Query,  // Execute query
-    Model,  // Use StreamXL model
+    Model,  // Use PyStreamXL model
 }
 
-impl StreamXLSource {
+impl PyStreamXLSource {
     pub fn new(api_url: impl Into<String>, sheet_name: impl Into<String>) -> Self {
-        StreamXLSource {
+        PyStreamXLSource {
             api_url: api_url.into(),
             sheet_name: sheet_name.into(),
             query: None,
@@ -63,13 +63,13 @@ mod tests {
 
     #[test]
     fn test_streamxl_source_creation() {
-        let source = StreamXLSource::new("http://localhost:8001", "customers");
+        let source = PyStreamXLSource::new("http://localhost:8001", "customers");
         assert_eq!(source.sheet_name, "customers");
     }
 
     #[test]
     fn test_streamxl_source_with_mapping() {
-        let source = StreamXLSource::new("http://localhost:8001", "customers")
+        let source = PyStreamXLSource::new("http://localhost:8001", "customers")
             .add_column_mapping("A", "customer_id")
             .add_column_mapping("B", "email")
             .add_column_mapping("C", "lifetime_value");

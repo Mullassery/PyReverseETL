@@ -1,4 +1,4 @@
-# StreamPDF Phase 3: Enterprise Features Implementation
+# PyStreamPDF Phase 3: Enterprise Features Implementation
 
 ## Current Status
 - **Version**: v2.0.0

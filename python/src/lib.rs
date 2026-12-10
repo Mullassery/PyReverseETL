@@ -78,7 +78,7 @@ impl PyDestination {
             "salesforce" => DestinationType::Salesforce,
             "hubspot" => DestinationType::HubSpot,
             "kafka" => DestinationType::Kafka,
-            "squid" => DestinationType::Squid,
+            "squid-crm" | "squid_crm" | "squid" => DestinationType::SquidCrm,
             "webhook" => DestinationType::Webhook,
             _ => DestinationType::Webhook,
         };
@@ -412,7 +412,7 @@ fn build_destination_spec(destination_type: &str, config: &Value) -> PyResult<De
             config: json_object_to_map(config),
             auth: build_auth(config)?,
         }),
-        "squid" => Ok(DestinationSpec::Squid {
+        "squid-crm" | "squid_crm" | "squid" => Ok(DestinationSpec::SquidCrm {
             config: json_object_to_map(config),
             auth: build_auth(config)?,
         }),

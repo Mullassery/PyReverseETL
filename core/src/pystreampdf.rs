@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 /// intelligence engine for selective retrieval and token efficiency.
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreamPDFSource {
+pub struct PyStreamPDFSource {
     /// PyStreamPDF API base URL
     pub api_url: String,
     /// PDF file path or identifier
@@ -20,7 +20,7 @@ pub struct StreamPDFSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StreamPDFConfig {
+pub struct PyStreamPDFConfig {
     /// PyStreamPDF API base URL (e.g., http://localhost:8002)
     pub api_url: String,
     /// Default extraction mode
@@ -44,13 +44,13 @@ pub struct ExtractedData {
     pub tokens_used: u32,
 }
 
-impl StreamPDFSource {
+impl PyStreamPDFSource {
     pub fn new(
         api_url: impl Into<String>,
         pdf_path: impl Into<String>,
         extraction_query: impl Into<String>,
     ) -> Self {
-        StreamPDFSource {
+        PyStreamPDFSource {
             api_url: api_url.into(),
             pdf_path: pdf_path.into(),
             extraction_query: extraction_query.into(),
@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn test_streampdf_source_creation() {
-        let source = StreamPDFSource::new(
+        let source = PyStreamPDFSource::new(
             "http://localhost:8002",
             "/data/invoice.pdf",
             "Extract invoice number and amount",
@@ -93,7 +93,7 @@ mod tests {
 
     #[test]
     fn test_streampdf_token_efficient() {
-        let source = StreamPDFSource::new(
+        let source = PyStreamPDFSource::new(
             "http://localhost:8002",
             "/data/invoice.pdf",
             "Extract invoice number",
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn test_streampdf_config_modes() {
-        let config = StreamPDFConfig {
+        let config = PyStreamPDFConfig {
             api_url: "http://localhost:8002".to_string(),
             extraction_mode: ExtractionMode::Selective,
             default_max_tokens: Some(1000),

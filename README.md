@@ -67,7 +67,7 @@ offered as an option and not silently faked.
 - **Not verified against live CRM accounts.** The Salesforce/HubSpot/Marketo/Squid
   adapters are real REST clients, but they were verified against local mock HTTP servers
   that assert the exact request shape (no live account was available). Please report
-  request-shape mismatches against a real account as issues. The Squid standard-object
+  request-shape mismatches against a real account as issues. The Squid-CRM standard-object
   path is create-only; it does not update an existing person/company record.
 - **Not encryption.** `Encrypt` compliance actions are reported as unresolved rather than
   silently claimed to succeed.
@@ -86,7 +86,7 @@ offered as an option and not silently faked.
 | CRM (`core/src/adapters/salesforce.rs`) | destination | Real REST API client: OAuth2 token exchange, object-based create/upsert-by-external-ID/delete/describe. Verified against a local mock HTTP server. |
 | CRM (`core/src/adapters/hubspot.rs`) | destination | Real v3-style REST API client (create, upsert-by-ID-property, delete, properties/schema). Verified against a mock server. |
 | Marketing automation (`core/src/adapters/marketo.rs`) | destination | Real REST API client (identity token endpoint, bulk lead create/update, delete, describe). Verified against a mock server. |
-| CRM (`core/src/adapters/squid.rs`) | destination | Real Squid-CRM REST create for people/companies with a stable per-record `Idempotency-Key` and `X-Correlation-Id`; response replay, body-hash conflict handling, Bearer auth, and allowlisted payloads. Opt-in `update_existing` finds a person by email or a company by domain and PATCHes it. Verified against a mock server and a live Squid. |
+| CRM (`core/src/adapters/squid_crm.rs`) | destination | Real Squid-CRM REST create for people/companies with a stable per-record `Idempotency-Key` and `X-Correlation-Id`; response replay, body-hash conflict handling, Bearer auth, and allowlisted payloads. Opt-in `update_existing` finds a person by email or a company by domain and PATCHes it. Verified against a mock server and a live Squid-CRM. |
 | Other cloud object storage backends | source + destination | **Not implemented.** Returns an explicit error instead of a fake success. |
 | StatGuardian gate | pre-sync gate | Wired in the CLI `execute-activation` path (`--statguardian-url` live `/validate`, or `--validation-report`); not in the Rust `run_sync` core. |
 | Kafka, HDFS, Spark/PySpark transforms, CLI dashboard | — | Present from earlier work, out of scope for this pass, not wired into `execute`/`run_sync`. Treat as experimental. |
@@ -337,7 +337,7 @@ print(pyreverseetl.lineage_dot())  # Graphviz DOT export
 
 ### Squid-CRM activation
 
-The `squid` destination posts a real create to `/rest/people` or
+The `squid-crm` destination (`squid` still works) posts a real create to `/rest/people` or
 `/rest/companies` with a stable per-record `Idempotency-Key`. Reusing the
 same source record and payload after a transient failure replays Squid's
 stored response instead of creating a duplicate; reusing the key with a
@@ -353,7 +353,7 @@ result = pyreverseetl.run_sync(
         "host": "localhost", "port": 5432, "database": "warehouse",
         "username": "postgres", "password": "postgres", "table": "customers",
     }),
-    destination_type="squid",
+    destination_type="squid-crm",
     destination_config=json.dumps({
         "base_url": "http://localhost:3000",
         "object": "people",
@@ -389,7 +389,7 @@ A change only to columns outside the allowlist is not sent at all.
 
 - **Retry with backoff**: every HubSpot/Salesforce/Marketo/Squid/webhook HTTP call
   retries transient failures (connection errors, timeouts, 429 rate limits) with
-  exponential backoff. Squid retries reuse the same `Idempotency-Key`.
+  exponential backoff. Squid-CRM retries reuse the same `Idempotency-Key`.
 - **Dry run** (`--dry-run` / `dry_run=True`): reads from the real source and runs the real
   compliance engine, but never writes to the destination. `dry_run_preview` shows the exact
   payload each record would have sent.
@@ -477,7 +477,7 @@ PyDSR 0.3 also records Art. 18 restrictions and Art. 21 objections. A
 restriction policy reads that list from the same registry:
 
 ```bash
-pyreverseetl create-activation act wf squid \
+pyreverseetl create-activation act wf squid-crm \
   --restriction-policy '{"registry": "/var/lib/pydsr/erasure.db", "identifiers": {"email": "email"}, "scope": "direct_marketing"}'
 ```
 

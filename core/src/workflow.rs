@@ -3,12 +3,12 @@ use serde::{Deserialize, Serialize};
 /// Workflow defines WHERE data comes from and HOW to extract it.
 ///
 /// A workflow specifies a data source (warehouse table, model, query, audience, event,
-/// spreadsheet via StreamXL, or PDF via PyStreamPDF) and extraction method
+/// spreadsheet via PyStreamXL, or PDF via PyStreamPDF) and extraction method
 /// (batch, incremental, CDC, streaming, or event-driven).
 ///
 /// Integrated data sources:
 /// - Warehouse: Table, Model, Query, Audience, Event
-/// - Spreadsheets: StreamXL sheets with column mapping
+/// - Spreadsheets: PyStreamXL sheets with column mapping
 /// - PDFs: PyStreamPDF with intelligent extraction and token efficiency
 ///
 /// What Workflow DOES:
@@ -57,13 +57,17 @@ pub enum SourceType {
     Event {
         event_type: String,
     },
-    // StreamXL integration - spreadsheet data sources
-    StreamXL {
+    // PyStreamXL integration - spreadsheet data sources
+    // Accepts the pre-rename "StreamXL" in stored workflows.
+    #[serde(alias = "StreamXL")]
+    PyStreamXL {
         sheet_name: String,
         api_url: String,
     },
     // PyStreamPDF integration - PDF data sources with intelligent extraction
-    StreamPDF {
+    // Accepts the pre-rename "StreamPDF" in stored workflows.
+    #[serde(alias = "StreamPDF")]
+    PyStreamPDF {
         pdf_path: String,
         extraction_query: String,
     },
@@ -198,6 +202,21 @@ impl Workflow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_type_accepts_pre_rename_variant_names() {
+        let xl: SourceType =
+            serde_json::from_str(r#"{"StreamXL":{"sheet_name":"s","api_url":"u"}}"#).unwrap();
+        assert!(matches!(xl, SourceType::PyStreamXL { .. }));
+        let pdf: SourceType =
+            serde_json::from_str(r#"{"StreamPDF":{"pdf_path":"p","extraction_query":"q"}}"#)
+                .unwrap();
+        assert!(matches!(pdf, SourceType::PyStreamPDF { .. }));
+        // New workflows are written with the current names.
+        assert!(serde_json::to_string(&xl)
+            .unwrap()
+            .starts_with(r#"{"PyStreamXL""#));
+    }
 
     #[test]
     fn test_workflow_creation() {

@@ -1,6 +1,6 @@
 //! Squid-CRM destination adapter.
 //!
-//! This is the concrete reverse-ETL -> Squid contract:
+//! This is the concrete reverse-ETL -> Squid-CRM contract:
 //!
 //! - POST to `/rest/people` or `/rest/companies` with Squid's native create
 //!   payload shape (the request body is the object input, not a `data.create*`
@@ -26,11 +26,11 @@
 //! `company`). Only an explicit field allowlist is forwarded, so warehouse
 //! columns are not accidentally expanded into the CRM. Person records require
 //! a first/last name and a primary email; the latter is required by this
-//! adapter even though Squid itself allows an empty email string.
+//! adapter even though Squid-CRM itself allows an empty email string.
 //!
 //! By default the adapter is create-only: a retry replays Squid's stored
 //! response, and a changed source record reuses the same key with a new body,
-//! which Squid rejects with 409.
+//! which Squid-CRM rejects with 409.
 //!
 //! With `"update_existing": true` the adapter first looks the record up by
 //! its natural key (a person's primary email, a company's domain). A match is
@@ -60,7 +60,7 @@ impl SquidObject {
             "people" | "person" | "persons" => Ok(Self::People),
             "companies" | "company" => Ok(Self::Companies),
             other => Err(AdapterError::InvalidConfiguration(format!(
-                "unsupported Squid object '{other}' (supported: people, companies)"
+                "unsupported Squid-CRM object '{other}' (supported: people, companies)"
             ))),
         }
     }
@@ -86,7 +86,7 @@ impl SquidObject {
         }
     }
 
-    /// Squid filter field holding this object's natural key.
+    /// Squid-CRM filter field holding this object's natural key.
     fn natural_key_field(self) -> &'static str {
         match self {
             Self::People => "emails.primaryEmail",
@@ -112,7 +112,7 @@ enum Write {
     Updated(Value),
 }
 
-pub struct SquidAdapter {
+pub struct SquidCrmAdapter {
     base_url: String,
     object: SquidObject,
     headers: HashMap<String, String>,
@@ -122,7 +122,7 @@ pub struct SquidAdapter {
     update_existing: bool,
 }
 
-impl SquidAdapter {
+impl SquidCrmAdapter {
     pub fn new(config: &HashMap<String, Value>, auth: AuthMethod) -> Result<Self, AdapterError> {
         let base_url = config
             .get("base_url")
@@ -132,7 +132,7 @@ impl SquidAdapter {
             .filter(|value| !value.is_empty())
             .ok_or_else(|| {
                 AdapterError::InvalidConfiguration(
-                    "Missing 'base_url' in Squid destination config".to_string(),
+                    "Missing 'base_url' in Squid-CRM destination config".to_string(),
                 )
             })?
             .to_string();
@@ -352,8 +352,8 @@ fn build_headers(auth: &AuthMethod) -> Result<HashMap<String, String>, AdapterEr
     headers.insert("Content-Type".to_string(), "application/json".to_string());
 
     match auth {
-        // Squid API keys are bearer tokens. Accept the generic ApiKey variant
-        // as a bearer credential rather than sending a header Squid ignores.
+        // Squid-CRM API keys are bearer tokens. Accept the generic ApiKey variant
+        // as a bearer credential rather than sending a header Squid-CRM ignores.
         AuthMethod::Bearer { token } | AuthMethod::ApiKey { key: token } => {
             headers.insert("Authorization".to_string(), format!("Bearer {token}"));
         }
@@ -495,16 +495,16 @@ fn sanitize_component(value: &str) -> String {
         .collect()
 }
 
-impl DestinationAdapter for SquidAdapter {
+impl DestinationAdapter for SquidCrmAdapter {
     fn authenticate(&self) -> Result<(), AdapterError> {
         if self.base_url.is_empty() {
             return Err(AdapterError::AuthenticationFailed(
-                "No Squid base_url configured".to_string(),
+                "No Squid-CRM base_url configured".to_string(),
             ));
         }
         if !self.headers.contains_key("Authorization") {
             return Err(AdapterError::AuthenticationFailed(
-                "No Squid API key configured".to_string(),
+                "No Squid-CRM API key configured".to_string(),
             ));
         }
         Ok(())
@@ -631,7 +631,7 @@ impl DestinationAdapter for SquidAdapter {
     }
 
     fn name(&self) -> &str {
-        "squid"
+        "squid-crm"
     }
 
     fn version(&self) -> &str {
@@ -667,7 +667,7 @@ mod tests {
         let mut entity = person();
         entity.attributes["secret_unrelated"] = json!("must not be forwarded");
         let server = MockHttpServer::start(201, r#"{"data":{"createPerson":{"id":"squid-1"}}}"#);
-        let adapter = SquidAdapter::new(
+        let adapter = SquidCrmAdapter::new(
             &config(&server),
             AuthMethod::Bearer {
                 token: "test-token".to_string(),
@@ -702,7 +702,7 @@ mod tests {
     #[test]
     fn idempotency_key_is_stable_for_retries() {
         let server = MockHttpServer::start(201, r#"{"data":{"createPerson":{"id":"squid-1"}}}"#);
-        let adapter = SquidAdapter::new(
+        let adapter = SquidCrmAdapter::new(
             &config(&server),
             AuthMethod::Bearer {
                 token: "test-token".to_string(),
@@ -723,7 +723,7 @@ mod tests {
     #[test]
     fn missing_email_is_a_validation_error() {
         let server = MockHttpServer::start(201, "{}");
-        let adapter = SquidAdapter::new(
+        let adapter = SquidCrmAdapter::new(
             &config(&server),
             AuthMethod::Bearer {
                 token: "test-token".to_string(),
@@ -741,7 +741,7 @@ mod tests {
     #[test]
     fn conflict_is_not_retried() {
         let server = MockHttpServer::start(409, r#"{"messages":["conflict"]}"#);
-        let adapter = SquidAdapter::new(
+        let adapter = SquidCrmAdapter::new(
             &config(&server),
             AuthMethod::Bearer {
                 token: "test-token".to_string(),
@@ -762,7 +762,7 @@ mod tests {
         let server = MockHttpServer::start(201, r#"{"data":{"createCompany":{"id":"company-1"}}}"#);
         let mut cfg = config(&server);
         cfg.insert("object".to_string(), json!("company"));
-        let adapter = SquidAdapter::new(
+        let adapter = SquidCrmAdapter::new(
             &cfg,
             AuthMethod::ApiKey {
                 key: "api-key".to_string(),
@@ -783,10 +783,10 @@ mod tests {
         assert_eq!(body["domainName"]["primaryLinkUrl"], "https://acme.example");
     }
 
-    fn updating(server: &MockHttpServer) -> SquidAdapter {
+    fn updating(server: &MockHttpServer) -> SquidCrmAdapter {
         let mut cfg = config(server);
         cfg.insert("update_existing".to_string(), json!(true));
-        SquidAdapter::new(
+        SquidCrmAdapter::new(
             &cfg,
             AuthMethod::Bearer {
                 token: "test-token".to_string(),
@@ -878,7 +878,7 @@ mod tests {
         let mut cfg = config(&server);
         cfg.insert("object".to_string(), json!("companies"));
         cfg.insert("update_existing".to_string(), json!(true));
-        let adapter = SquidAdapter::new(
+        let adapter = SquidCrmAdapter::new(
             &cfg,
             AuthMethod::Bearer {
                 token: "t".to_string(),
@@ -898,7 +898,7 @@ mod tests {
         let server = MockHttpServer::start(201, "{}");
         let mut cfg = config(&server);
         cfg.insert("update_existing".to_string(), json!("yes"));
-        let error = SquidAdapter::new(
+        let error = SquidCrmAdapter::new(
             &cfg,
             AuthMethod::Bearer {
                 token: "t".to_string(),
@@ -912,7 +912,7 @@ mod tests {
     #[test]
     fn no_auth_is_rejected_for_squid() {
         let server = MockHttpServer::start(201, "{}");
-        let error = SquidAdapter::new(&config(&server), AuthMethod::None)
+        let error = SquidCrmAdapter::new(&config(&server), AuthMethod::None)
             .err()
             .expect("rejected");
         assert!(error.to_string().contains("bearer API key"));

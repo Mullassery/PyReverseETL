@@ -24,16 +24,16 @@ are mock-verified only, not live-account verified.
 | Aspect | Squid-CRM (destination) | PyReverseETL (source / activation) |
 |--------|------------------------|-----------------------------------|
 | Transport | REST `/rest/{object}` create; GraphQL `create<Object>`; custom-object REST `/rest/{object}` | Generic webhook destination; CRM adapters; Python connector plugins |
-| Idempotency | `Idempotency-Key` header (1–255 printable ASCII), body-hash conflict, response replay, expiry | Squid adapter sends a stable per-record key (`<prefix>:<object>:<record-id>`); generic webhook still requires an idempotent endpoint |
-| Payload shape | REST request body is the object input; responses use `data.create<Person>` / `data.create<Company>` | Squid adapter maps an explicit allowlist to native person/company input; generic webhook remains raw JSON |
-| Batch | Custom-object `/rest/{object}/upsert` (idempotent: id present → update, absent → create) | Squid adapter is per-record; no bulk upsert/durable outbox yet |
+| Idempotency | `Idempotency-Key` header (1–255 printable ASCII), body-hash conflict, response replay, expiry | Squid-CRM adapter sends a stable per-record key (`<prefix>:<object>:<record-id>`); generic webhook still requires an idempotent endpoint |
+| Payload shape | REST request body is the object input; responses use `data.create<Person>` / `data.create<Company>` | Squid-CRM adapter maps an explicit allowlist to native person/company input; generic webhook remains raw JSON |
+| Batch | Custom-object `/rest/{object}/upsert` (idempotent: id present → update, absent → create) | Squid-CRM adapter is per-record; no bulk upsert/durable outbox yet |
 | Auth | API key or session cookie | Bearer / API key / Basic on webhook destination |
 | Retry | Bounded retries, `Retry-After`, durable `core.webhook_deliveries` log | Retry with backoff on transient HTTP failures; idempotency ledger for crash-mid-batch recovery |
 | PII | No field-level PII masking in webhook payloads | `Encrypt` compliance action reported as unresolved (not faked) |
 
 ## 3. What was agreed and implemented (PyReverseETL side)
 
-1. **`Idempotency-Key` header support.** The Squid adapter generates
+1. **`Idempotency-Key` header support.** The Squid-CRM adapter generates
    `<prefix>:<object>:<record-id>` and sends it on every create; retries reuse
    the same key. `X-Correlation-Id` uses the same value.
 2. **Per-record payload contract.** People forward only `first_name`,
@@ -44,13 +44,13 @@ are mock-verified only, not live-account verified.
    explicitly does not claim a bulk upsert path. Custom-object bulk upsert is
    a separate future contract.
 4. **Durable outbox.** The existing local idempotency ledger and DLQ remain
-   available, but there is still no durable outbox for failed Squid deliveries.
+   available, but there is still no durable outbox for failed Squid-CRM deliveries.
    This is a disclosed follow-up, not part of the header/payload blocker.
 5. **Encryption.** PyReverseETL's `Encrypt` compliance action is still
-   unresolved — PII masking before egress to Squid is not claimed.
+   unresolved — PII masking before egress to Squid-CRM is not claimed.
 
-Additional constraint: standard Squid object endpoints are create-only. The
-adapter is idempotent for retries, but it does not update an existing Squid
+Additional constraint: standard Squid-CRM object endpoints are create-only. The
+adapter is idempotent for retries, but it does not update an existing Squid-CRM
 person/company. A changed source record needs an explicit update workflow.
 
 ## 4. Evidence
@@ -75,16 +75,16 @@ person/company. A changed source record needs an explicit update workflow.
 
 ## 5. Owner of next move
 
-**PyReverseETL:** implemented in `core/src/adapters/squid.rs`, wired through
-`DestinationSpec::Squid` and the Python `destination_type="squid"` path.
+**PyReverseETL:** implemented in `core/src/adapters/squid_crm.rs`, wired through
+`DestinationSpec::SquidCrm` and the Python `destination_type="squid-crm"` path.
 **Squid-CRM:** no further change is required for the create path; live
 verification and an update contract remain follow-ups.
 
 ## 6. Related blockers
 
-- **PyCustomerHub + Squid:** shared event-schema contract (OCDS envelope mapping)
-  — gates Squid webhook delivery to the CDP.
-- **PyTagShield + Squid:** consent decision contract — gates whether consent
+- **PyCustomerHub + Squid-CRM:** shared event-schema contract (OCDS envelope mapping)
+  — gates Squid-CRM webhook delivery to the CDP.
+- **PyTagShield + Squid-CRM:** consent decision contract — gates whether consent
   metadata is stored/emitted on records or webhooks.
-- **ClusterAudienceKit / PyTagManager + Squid:** custom-object schemas — gates
-  audience/finding writes to Squid custom objects.
+- **ClusterAudienceKit / PyTagManager + Squid-CRM:** custom-object schemas — gates
+  audience/finding writes to Squid-CRM custom objects.

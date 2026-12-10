@@ -61,7 +61,7 @@ pub enum DestinationSpec {
         config: HashMap<String, serde_json::Value>,
         auth: AdapterAuth,
     },
-    Squid {
+    SquidCrm {
         config: HashMap<String, serde_json::Value>,
         auth: AdapterAuth,
     },
@@ -447,7 +447,7 @@ fn destination_schema_key(destination: &DestinationSpec) -> String {
                 .and_then(|v| v.as_str())
                 .unwrap_or("unknown")
         ),
-        DestinationSpec::Squid { config, .. } => format!(
+        DestinationSpec::SquidCrm { config, .. } => format!(
             "squid:{}:{}",
             config
                 .get("base_url")
@@ -746,9 +746,9 @@ async fn write_to_destination(
             );
             Ok((written, failed.len() as u64, skipped, failed, node))
         }
-        DestinationSpec::Squid { config, auth } => {
+        DestinationSpec::SquidCrm { config, auth } => {
             let (written, skipped, failed) = write_via_adapter(
-                "squid",
+                "squid-crm",
                 config.clone(),
                 auth.clone(),
                 records.to_vec(),
@@ -769,7 +769,7 @@ async fn write_to_destination(
                         .unwrap_or("unknown")
                 ),
                 LineageNodeKind::Destination,
-                "squid",
+                "squid-crm",
                 object.to_string(),
             );
             Ok((written, failed.len() as u64, skipped, failed, node))
@@ -1771,7 +1771,7 @@ mod tests {
         let mut config = HashMap::new();
         config.insert("base_url".to_string(), json!(server.base_url.clone()));
         config.insert("object".to_string(), json!("people"));
-        let destination = DestinationSpec::Squid {
+        let destination = DestinationSpec::SquidCrm {
             config,
             auth: AdapterAuth::Bearer {
                 token: "squid-token".to_string(),
@@ -1802,7 +1802,7 @@ mod tests {
         assert_eq!(skipped, 0);
         assert!(failures.is_empty());
         assert_eq!(node.kind, LineageNodeKind::Destination);
-        assert_eq!(node.connector, "squid");
+        assert_eq!(node.connector, "squid-crm");
 
         let request = server.last_request().unwrap();
         assert_eq!(request.path, "/rest/people");

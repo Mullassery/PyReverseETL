@@ -26,7 +26,8 @@ pub enum DestinationType {
     Amplitude,
     PostHog,
     Kafka,
-    Squid,
+    #[serde(alias = "Squid")]
+    SquidCrm,
     #[default]
     Webhook,
     Custom(String),
@@ -85,7 +86,7 @@ impl DestinationType {
             DestinationType::Amplitude => "amplitude",
             DestinationType::PostHog => "posthog",
             DestinationType::Kafka => "kafka",
-            DestinationType::Squid => "squid",
+            DestinationType::SquidCrm => "squid-crm",
             DestinationType::Webhook => "webhook",
             DestinationType::Custom(name) => name,
         }
@@ -152,7 +153,7 @@ mod tests {
             DestinationType::HubSpot,
             DestinationType::Braze,
             DestinationType::Kafka,
-            DestinationType::Squid,
+            DestinationType::SquidCrm,
             DestinationType::Webhook,
         ];
 

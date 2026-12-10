@@ -12,13 +12,13 @@ pub mod oauth_manager;
 pub mod retry_policy;
 pub mod salesforce;
 pub mod schema_detect;
-pub mod squid;
+pub mod squid_crm;
 pub mod webhook;
 
 pub use error::AdapterError;
 pub use http_client::HttpClient;
 pub use retry_policy::RetryPolicy;
-pub use squid::SquidAdapter;
+pub use squid_crm::SquidCrmAdapter;
 
 /// Field transformation operations
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -183,8 +183,8 @@ impl AdapterFactory {
                 let adapter = marketo::MarketoAdapter::new(config, auth.clone())?;
                 Ok(Box::new(adapter))
             }
-            "squid" => {
-                let adapter = squid::SquidAdapter::new(config, auth.clone())?;
+            "squid-crm" | "squid_crm" | "squid" => {
+                let adapter = squid_crm::SquidCrmAdapter::new(config, auth.clone())?;
                 Ok(Box::new(adapter))
             }
             _ => Err(AdapterError::UnsupportedDestination(

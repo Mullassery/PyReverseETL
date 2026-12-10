@@ -14,6 +14,20 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+### Changed
+
+- The Squid-CRM destination is named after its repository: use
+  `destination_type="squid-crm"` (CLI: `create-activation … squid-crm`).
+  `squid` and `squid_crm` are still accepted, and stored configs with the old
+  `Squid` variant keep loading. In the Rust core it is `DestinationType::SquidCrm`,
+  `DestinationSpec::SquidCrm` and `adapters::squid_crm::SquidCrmAdapter`, and
+  lineage nodes report the connector as `squid-crm`.
+- The Rust core's PyStreamXL and PyStreamPDF integrations use the projects'
+  current names: modules `pystreamxl` / `pystreampdf`, types such as
+  `PyStreamXLConfig` and `PyStreamPDFSource`, and `SourceType::PyStreamXL` /
+  `SourceType::PyStreamPDF`. Stored workflows that still say `StreamXL` or
+  `StreamPDF` keep loading (serde aliases).
+
 ## [3.10.0] - 2026-12-09
 
 ### Added
@@ -68,12 +82,12 @@ that didn't happen, gaps are left as gaps. For full detail, use
 ## [3.6.2] - 2026-12-07
 
 ### Added
-- Squid destination: opt-in `update_existing`. A person is found by primary
+- Squid-CRM destination: opt-in `update_existing`. A person is found by primary
   email and a company by domain, then updated with `PATCH`; no match is
   created. Write keys include a payload hash, so a changed record no longer
   fails with a 409. The default stays create-only.
 - Webhook destination: `auth` is optional, and `{"type": "none"}` is accepted.
-  Squid still requires a bearer key.
+  Squid-CRM still requires a bearer key.
 
 ## [3.6.1] - 2026-12-07
 
@@ -93,7 +107,7 @@ that didn't happen, gaps are left as gaps. For full detail, use
 ### Changed
 - Docs no longer point journey orchestration at a "PyCustomerJourney" repo that
   does not exist; journeys belong to an external tool.
-- README explains how Squid re-runs are counted (replays count as written,
+- README explains how Squid-CRM re-runs are counted (replays count as written,
   changed allowlisted fields fail with a 409 conflict).
 
 ## [3.6.0]
@@ -111,12 +125,12 @@ that didn't happen, gaps are left as gaps. For full detail, use
   headers (e.g. `x-voxora-signature`) merge over auth headers for
   producer-signed replay on the `run_sync` path.
 - Squid-CRM destination adapter (`core/src/adapters/squid.rs`) for people and
-  companies: native Squid create payloads, a stable per-record
+  companies: native Squid-CRM create payloads, a stable per-record
   `Idempotency-Key`, `X-Correlation-Id`, Bearer/API-key auth, retry with
   backoff, and explicit field allowlists. Wired through
-  `DestinationSpec::Squid` and Python `destination_type="squid"`.
+  `DestinationSpec::SquidCrm` and Python `destination_type="squid"`.
   Standard-object creates are create-only; the adapter does not update an
-  existing Squid record.
+  existing Squid-CRM record.
 
 ## [3.5.3] - 2026-10-23
 

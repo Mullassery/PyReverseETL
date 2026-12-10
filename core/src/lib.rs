@@ -15,12 +15,12 @@ pub mod idempotency;
 pub mod lineage;
 pub mod observability;
 pub mod pipeline;
+pub mod pystreampdf;
+pub mod pystreamxl;
 pub mod sources;
 pub mod statguardian;
 pub mod storage;
 pub mod streaming;
-pub mod streampdf;
-pub mod streamxl;
 pub mod sync;
 pub mod testing;
 pub mod transformers;
@@ -45,6 +45,8 @@ pub use observability::{
 pub use pipeline::{
     ActivationPipeline, BackpressureManager, LatencyTracker, PipelineMetrics, PipelineStatus,
 };
+pub use pystreampdf::{ExtractedData, ExtractionMode, PyStreamPDFConfig, PyStreamPDFSource};
+pub use pystreamxl::{PyStreamXLAccessMethod, PyStreamXLConfig, PyStreamXLSource};
 pub use sources::{
     ChangePoller, EventSourceConnector, KafkaConfig, KafkaMessage, KafkaSource, PollResult,
     PollingConfig, PollingMetrics, SharedPollingState, SyncFrequency,
@@ -52,8 +54,6 @@ pub use sources::{
 pub use statguardian::{StatGuardianConfig, ValidationGate, ValidationResult, ValidationStatus};
 pub use storage::Repository;
 pub use streaming::{Event, EventHandler, EventProcessor, EventSource, EventType};
-pub use streampdf::{ExtractedData, ExtractionMode, StreamPDFConfig, StreamPDFSource};
-pub use streamxl::{StreamXLAccessMethod, StreamXLConfig, StreamXLSource};
 pub use sync::{SyncEngine, SyncRecord, SyncRun, SyncStatus};
 pub use transformers::{
     SparkConfig, SparkJobResult, SparkTransformer, TransformationConfig, TransformationPipeline,

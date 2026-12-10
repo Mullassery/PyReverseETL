@@ -51,7 +51,9 @@ EXTERNAL = {
     "salesforce",
     "hubspot",
     "marketo",
-    "squid",
+    "squid-crm",
+    "squid_crm",
+    "squid",  # accepted alias
     "s3",
     "postgres",
     "mysql",

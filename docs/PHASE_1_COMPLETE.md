@@ -33,7 +33,7 @@ Phase 1 represents the foundation of PyReverseETL, delivering a complete Rust-na
 - ✅ Builder pattern: `with_description()`, `set_sync_mode()`, `add_mapping()`
 - ✅ Advanced config: `set_rate_limit()`, `set_event_stream_config()`
 - ✅ Version management: `increment_version()`, `update_timestamp()`
-- ✅ SourceType support: Table, Model, Query, Audience, Event, StreamXL, StreamPDF
+- ✅ SourceType support: Table, Model, Query, Audience, Event, PyStreamXL, PyStreamPDF
 - ✅ SyncMode support: Batch, Incremental, CDC, Streaming, EventDriven
 - ✅ Schedule support: cron-based scheduling with timezone
 
@@ -224,8 +224,8 @@ core/src/
   ├── entity.rs                 — Entity model (9 tests)
   ├── sync.rs                   — SyncRun, SyncRecord (9 tests)
   ├── statguardian.rs           — ValidationGate integration
-  ├── streampdf.rs              — PyStreamPDF integration
-  ├── streamxl.rs               — StreamXL integration
+  ├── pystreampdf.rs              — PyStreamPDF integration
+  ├── pystreamxl.rs               — PyStreamXL integration
   └── storage/
       ├── mod.rs                — Storage module root
       ├── schema.rs             — SQLite schema (1 test)

@@ -97,7 +97,7 @@ Nuance: our CRM row means Salesforce, HubSpot, Marketo, and Squid-CRM, all mock-
 ### Where we are differentiated
 
 - **Compliance before egress is core behavior, not a UI setting.** Per-field mask/remove/truncate rules run inside the Rust sync path and violations are surfaced in the result; Multiwoven and drt do not advertise equivalent field-level controls, and Airbyte is ELT-first.
-- **Retry safety is concrete.** A persisted idempotency ledger, content hashing, schema-drift detection, and Squid `Idempotency-Key` replay are wired into a real execution path and unit-tested. That is a stronger operational story than a dashboard-only competitor for failure-prone CRM writes.
+- **Retry safety is concrete.** A persisted idempotency ledger, content hashing, schema-drift detection, and Squid-CRM `Idempotency-Key` replay are wired into a real execution path and unit-tested. That is a stronger operational story than a dashboard-only competitor for failure-prone CRM writes.
 - **Automation-first surfaces.** Python API, CLI, Flask API, JSON/DOT lineage export, and StatGuardian CLI gates fit existing orchestrators; no control-plane deployment is required.
 - **License and footprint.** Apache-2.0 avoids Multiwoven's AGPL-3.0 and Airbyte's ELv2 hosted-service restriction, and the Rust core is lighter than a Rails/React or JVM control plane.
 - **Honest connector table.** Documenting mock-only adapters and non-goals is rare and builds trust; it should remain a differentiator, not become permanent technical debt.

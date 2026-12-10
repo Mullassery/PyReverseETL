@@ -228,7 +228,7 @@ v1.5.0 integrates seamlessly with:
 - **PyStreamMCP** (v2.0.0): Query optimization
 - **ClusterAudienceKit** (v1.0.0): Segmentation
 - **PrismNote** (v1.0.0): Notebook interface
-- **StreamPDF** (v2.0.0): Document intelligence
+- **PyStreamPDF** (v2.0.0): Document intelligence
 
 ## 📝 Release Notes
 
