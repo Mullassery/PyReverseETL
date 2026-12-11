@@ -45,7 +45,7 @@ These belong to other products:
 
 **Our role:** Activate audiences once they exist.
 
-### ❌ Journey Orchestration (external tool; no Mullassery repo owns this)
+### ❌ Journey Orchestration (PyOutreach)
 - Customer journey definition
 - Multi-step workflows
 - Journey state management
@@ -120,7 +120,7 @@ fn activate(entity: &Entity, validation: &ValidationResult) -> Result<()> {
 2. **StatGuardian validates** — Checks schema, drift, freshness, contracts
 3. **PyReverseETL syncs** — Maps fields, calls Salesforce API, tracks status
 4. **Salesforce updates** — Customer record with LTV
-5. **PyAudienceJourney reacts** — If LTV > threshold, trigger upsell journey
+5. **PyOutreach reacts** — If LTV > threshold, trigger upsell journey
 6. **Journey sends email** — Communication happens
 
 ### Scenario: Activate Churn Risk Audience
@@ -131,7 +131,7 @@ fn activate(entity: &Entity, validation: &ValidationResult) -> Result<()> {
 2. **StatGuardian validates** — Checks audience freshness, member counts
 3. **PyReverseETL syncs** — Pushes audience to Braze, Meta Ads, HubSpot
 4. **Destinations receive** — Audience membership
-5. **PyAudienceJourney reacts** — Triggers retention journey
+5. **PyOutreach reacts** — Triggers retention journey
 6. **Marketing activates** — Email, SMS, ads
 
 ### Scenario: Stream Events from Kafka
@@ -169,8 +169,13 @@ Audience {
 
 ### With a journey / engagement tool
 
-No Mullassery repo orchestrates journeys. To enter customers into an external
-journey tool, sync to it like any other destination, typically with the Python
+[PyOutreach](https://github.com/Mullassery/PyOutreach) orchestrates journeys. Sync
+audience changes to it with a webhook destination pointed at
+`/v1/sources/pyreverseetl/audience-changes`: PyCustomerHub's
+`pyoutreach_audience_changes` view is the source, and the idempotency store makes
+each run send only new changes. PyOutreach's `docs/INTEGRATIONS.md` has the commands.
+
+To enter customers into an external journey tool, sync to it like any other destination, typically with the Python
 `WebhookConnector` (`url`, `max_attempts`, `dead_letter_path`, and
 `signature_header` + `signature_field` for producer-signed payloads).
 
@@ -294,7 +299,7 @@ Each boundary is enforced through:
 
 1. **Module privacy** — Validation/journey/audience modules don't exist
 2. **Type system** — Can't express validation rules in our types
-3. **Integration tests** — Test against mocked StatGuardian/ClusterAudienceKit/PyAudienceJourney APIs
+3. **Integration tests** — Test against mocked StatGuardian/ClusterAudienceKit/PyOutreach APIs
 4. **Documentation** — Explicit "out of scope" statements
 
 ## Philosophy
