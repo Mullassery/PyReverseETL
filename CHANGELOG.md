@@ -14,18 +14,21 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-14
+
 ### Added
 - `execute --paif PATH [--fail-on SEVERITY]` writes the run as PAIF 1.0, the Data Pipeline
   Reliability & Quality family's finding format (`pyreverseetl.paif_report`).
 
 ### Fixed
+- A release with no PyPI publishing method configured (no `PYPI_API_TOKEN` secret, no trusted
+  publisher) now fails, saying what is missing. Before, it passed green with nothing on PyPI.
 - `execute` exited 0 when the run failed or a validation gate blocked it. It now exits 1, and 2
   for an unknown activation or a bad flag.
 
 ## [3.10.1] - 2026-12-14
 
 ### Changed
-
 - The Squid-CRM destination is named after its repository: use
   `destination_type="squid-crm"` (CLI: `create-activation … squid-crm`).
   `squid` and `squid_crm` are still accepted, and stored configs with the old
