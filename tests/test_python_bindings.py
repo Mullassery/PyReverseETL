@@ -138,7 +138,7 @@ def test_cli_execute_writes_dry_run_report(monkeypatch, tmp_path):
     """--output writes the structured dry-run result to disk for CI review."""
     from pyreverseetl.cli import CLIInterface, main
 
-    expected = {"dry_run": True, "dry_run_preview": [{"id": 1}]}
+    expected = {"status": "success", "dry_run": True, "dry_run_preview": [{"id": 1}]}
     monkeypatch.setattr(CLIInterface, "execute_activation", lambda *a, **k: expected)
     output = tmp_path / "dry-run.json"
     monkeypatch.setattr(

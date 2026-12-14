@@ -443,7 +443,7 @@ class CLIInterface:
             "consent_suppressions": dict(result.consent_suppressions),
             "rows_suppressed_erasure": result.rows_suppressed_erasure,
             "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
-                "rows_suppressed_restriction": result.rows_suppressed_restriction,
+            "rows_suppressed_restriction": result.rows_suppressed_restriction,
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "destination": activation["destination"],
@@ -466,7 +466,7 @@ class CLIInterface:
             "consent_suppressions": dict(result.consent_suppressions),
             "rows_suppressed_erasure": result.rows_suppressed_erasure,
             "rows_purged_dlq_erasure": result.rows_purged_dlq_erasure,
-                "rows_suppressed_restriction": result.rows_suppressed_restriction,
+            "rows_suppressed_restriction": result.rows_suppressed_restriction,
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "duration_ms": result.duration_ms,
@@ -719,6 +719,9 @@ def main():
                     json.dump(result, handle, indent=2)
                     handle.write("\n")
             print(json.dumps(result))
+            code = _activation_exit_code(cli, activation_id, result)
+            if code:
+                sys.exit(code)
 
         elif command == "status":
             if len(sys.argv) < 3:
@@ -796,6 +799,48 @@ def main():
         sys.exit(1)
 
 
+def _flag_value(argv, flag: str):
+    if flag not in argv:
+        return None
+    idx = argv.index(flag)
+    if idx + 1 >= len(argv):
+        print(json.dumps({"error": f"{flag} requires a value"}))
+        sys.exit(2)
+    return argv[idx + 1]
+
+
+def _activation_exit_code(cli, activation_id: str, result: dict) -> int:
+    """Exit code for execute-activation, the family's convention.
+
+    0 ok, 1 when the run failed or was blocked (or, with --paif, when a
+    finding is at or above --fail-on, default high), 2 when the activation
+    does not exist. A run that did not happen must not look like success to
+    the scheduler that started it.
+    """
+    from . import _paif, paif_report
+
+    if result.get("status") != "success" and str(result.get("message", "")).endswith("not found"):
+        return 2
+    paif_path = _flag_value(sys.argv, "--paif")
+    if paif_path == "-":
+        # stdout already carries the result JSON; keep it one document.
+        print(json.dumps({"error": "--paif needs a file path (stdout carries the result)"}))
+        return 2
+    fail_on = _flag_value(sys.argv, "--fail-on") or "high"
+    if fail_on not in (*_paif.SEVERITIES, "never"):
+        print(json.dumps({"error": f"--fail-on must be one of {', '.join(_paif.SEVERITIES)}, never"}))
+        return 2
+    if paif_path is None and "--fail-on" not in sys.argv:
+        return 0 if result.get("status") == "success" else 1
+    activation = cli.activations.get(activation_id)
+    workflow = cli.workflows.get((activation or {}).get("workflow_id"))
+    doc = paif_report.new_document(sys.argv[1:], activation_id)
+    paif_report.add_run(doc, activation_id, result, activation=activation, workflow=workflow)
+    if paif_path is not None:
+        doc.write(paif_path)
+    return paif_report.exit_code(doc, fail_on)
+
+
 def _parse_config_arg(argv, flag: str):
     """Pull `--flag <json>` or `--flag @path/to/file.json` out of argv."""
     if flag not in argv:
@@ -847,8 +892,10 @@ COMMANDS:
             pyreverseetl create-activation ltv_to_hook ltv_sync webhook \\
                 --dest-config '{"url":"https://example.com/hook","auth":{"type":"bearer","token":"secret"}}'
 
-    execute <activation_id> [limit] [--compliance-rules <json|@file>] [--dry-run] [--schema-store <path>] [--idempotency-store <path>] [--dlq-store <path>] [--output <path>]
-        Execute a REAL data synchronization through the Rust engine
+    execute <activation_id> [limit] [--compliance-rules <json|@file>] [--dry-run] [--schema-store <path>] [--idempotency-store <path>] [--dlq-store <path>] [--output <path>] [--paif <path>] [--fail-on <severity>]
+        Execute a REAL data synchronization through the Rust engine.
+        Exit codes: 0 ok, 1 the run failed or was blocked (or, with --paif,
+        a finding at or above --fail-on), 2 unknown activation or bad flag.
         - activation_id: Activation to execute (required)
         - limit: Max rows to read from the source (optional)
         - --compliance-rules: JSON array of compliance rules applied before
@@ -875,6 +922,13 @@ COMMANDS:
           can be inspected and re-driven deliberately instead of re-running
           the whole sync. Only applies to webhook/salesforce/hubspot/marketo/squid-crm
           destinations.
+        - --paif <path>: Also write the run as PAIF 1.0 findings (the Data
+          Pipeline Reliability & Quality family's format): failed and
+          dead-lettered rows, blocks by a quality gate, compliance
+          violations, schema changes, missing consent policy. Counts only,
+          never row values. Copied to $PAIF_OUTPUT_DIR when set.
+        - --fail-on <severity>: critical|high|medium|low|info|never
+          (default high) decides exit 1 from the findings.
 
         Example:
             pyreverseetl execute ltv_to_hook 5000
@@ -882,6 +936,7 @@ COMMANDS:
             pyreverseetl execute ltv_to_hook --schema-store .pyreverseetl/schema.db
             pyreverseetl execute ltv_to_hook --idempotency-store .pyreverseetl/idempotency.db
             pyreverseetl execute ltv_to_hook --dlq-store .pyreverseetl/dlq.db
+            pyreverseetl execute ltv_to_hook --dlq-store dlq.db --paif reports/activation.paif.json
 
     retention [plan.json] [--dlq-store <path>] [--idempotency-store <path>] [--dry-run]
         Apply a PyPrivacyCore retention-plan.v1 (stdin by default): deletes

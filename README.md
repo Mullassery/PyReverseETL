@@ -597,6 +597,37 @@ Python CLI / API  →  pyreverseetl._core (PyO3 bindings)  →  pyreverseetl_cor
 - **`python/pyreverseetl/`** — the installed Python package: `cli.py` (the `pyreverseetl`
   command) and `server.py` (an optional Flask REST wrapper around the same engine).
 
+## Part of the Data Pipeline Reliability & Quality family
+
+PyReverseETL is the last hop of a pipeline, and part of the Data Pipeline
+Reliability & Quality family as well as the MarTech stack. The family shares
+one finding format, PAIF 1.0, so a sync's problems land in the same report as
+the warehouse checks on the table it reads.
+
+`execute` takes `--paif PATH` to also write the run as PAIF:
+
+```bash
+pyreverseetl execute ltv_to_hubspot --dlq-store dlq.db --paif reports/ltv_to_hubspot.paif.json
+```
+
+* The resource is `reverse_etl.activation:<id>`, linked `upstream` to
+  `dataset:<source table>` and `downstream` to
+  `reverse_etl.destination:<type>`.
+* Counts: rows read (`input`), written (`output`), refused by the destination
+  (`rejected`) and skipped as already sent (`deduplicated`).
+* Findings: `REVERSE_ETL.ACTIVATION.BLOCKED` (a validation report or
+  StatGuardian stopped the run), `.ACTIVATION.FAILED`, `.ROWS.FAILED` (refused
+  and not kept anywhere; high), `.ROWS.DEAD_LETTERED` (refused and kept for
+  replay; medium), `.COMPLIANCE.VIOLATION`, `.SCHEMA.CHANGED`,
+  `.CONSENT.NOT_ENFORCED`, and `.ROWS.SUPPRESSED` (held back by consent,
+  erasure or restriction policy; info). The report has counts and reasons,
+  never row values.
+* With `PAIF_OUTPUT_DIR` set, a copy goes to the family's inbox, and
+  `TRACEPARENT` / `PAIF_CORRELATION_ID` tie the run to the others.
+* Exit codes: 0 ok; 1 the run failed or was blocked, or with `--paif` a
+  finding at `--fail-on` or worse (default `high`); 2 an unknown activation or
+  bad flag. Before this, a blocked or failed run printed an error and exited 0.
+
 ## Validation gate
 
 ```bash

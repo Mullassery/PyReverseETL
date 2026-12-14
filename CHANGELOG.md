@@ -14,6 +14,14 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+### Added
+- `execute --paif PATH [--fail-on SEVERITY]` writes the run as PAIF 1.0, the Data Pipeline
+  Reliability & Quality family's finding format (`pyreverseetl.paif_report`).
+
+### Fixed
+- `execute` exited 0 when the run failed or a validation gate blocked it. It now exits 1, and 2
+  for an unknown activation or a bad flag.
+
 ## [3.10.1] - 2026-12-14
 
 ### Changed
