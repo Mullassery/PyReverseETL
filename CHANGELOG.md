@@ -17,6 +17,11 @@ that didn't happen, gaps are left as gaps. For full detail, use
 ## [3.11.0] - 2026-12-14
 
 ### Added
+- `pyreverseetl family [--json] [--inbox DIR] [--no-probe]`: which tools of the Data Pipeline
+  Reliability & Quality family are installed (versions, what each covers, and any found on
+  `PATH` that cannot run), which pipeline phases none of them covers, and each tool's newest
+  report in the findings inbox. Every PAIF report carries the same view under
+  `provenance.family` (`PAIF_FAMILY=0` leaves it out).
 - `execute --paif PATH [--fail-on SEVERITY]` writes the run as PAIF 1.0, the Data Pipeline
   Reliability & Quality family's finding format (`pyreverseetl.paif_report`).
 

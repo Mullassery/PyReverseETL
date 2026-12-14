@@ -784,6 +784,15 @@ def main():
 
             sys.exit(ops_main(cli, sys.argv[1:]))
 
+        elif command == "family":
+            from . import _family
+
+            sys.exit(
+                _family.main(
+                    sys.argv[2:], tool="PyReverseETL", prog="pyreverseetl family"
+                )
+            )
+
         elif command == "help":
             print_help()
 
@@ -979,6 +988,11 @@ COMMANDS:
     lineage [json|dot]
         Print the real data-lineage graph (source -> destination edges with
         real record counts and timestamps) accumulated by this process
+
+    family [--json] [--inbox <dir>] [--no-probe]
+        Which tools of the Data Pipeline Reliability & Quality family are
+        installed, what each covers, which pipeline phases nothing covers,
+        and each tool's latest report in the findings inbox (PAIF_OUTPUT_DIR).
 
     help
         Show this help message
