@@ -169,6 +169,14 @@ Audience {
 
 ### With a journey / engagement tool
 
+The stack's audience path is PyCustomerHub → PyReverseETL → PyOutreach:
+
+```
+PyCustomerHub ──audience changes──▶ PyReverseETL ──signed webhook, retries, DLQ, replay──▶ PyOutreach
+      ▲                                                                                       │
+      └──────────────── profile and consent lookups (read on demand, never copied) ──────────┘
+```
+
 [PyOutreach](https://github.com/Mullassery/PyOutreach) orchestrates journeys. Sync
 audience changes to it with a webhook destination pointed at
 `/v1/sources/pyreverseetl/audience-changes`: PyCustomerHub's
