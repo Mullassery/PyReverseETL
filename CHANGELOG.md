@@ -14,6 +14,8 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+## [3.10.1] - 2026-12-14
+
 ### Changed
 
 - The Squid-CRM destination is named after its repository: use
