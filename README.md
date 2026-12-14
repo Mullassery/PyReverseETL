@@ -335,6 +335,35 @@ print(pyreverseetl.lineage_json())
 print(pyreverseetl.lineage_dot())  # Graphviz DOT export
 ```
 
+### PyCustomerHub → PyReverseETL → PyOutreach
+
+PyReverseETL is the link that carries audiences from
+[PyCustomerHub](https://github.com/Mullassery/PyCustomerHub), the CDP, to
+[PyOutreach](https://github.com/Mullassery/PyOutreach), the journey engine:
+
+```
+PyCustomerHub ──audience changes──▶ PyReverseETL ──signed webhook, retries, DLQ, replay──▶ PyOutreach
+      ▲                                                                                       │
+      └──────────────── profile and consent lookups (read on demand, never copied) ──────────┘
+```
+
+PyCustomerHub decides who is in an audience; PyReverseETL moves each entry and
+exit, incrementally, with retries, a dead-letter queue and replay; PyOutreach
+decides what happens next. PyReverseETL keeps no profiles and runs no journeys.
+
+```bash
+pyreverseetl create-workflow audiences "Audience changes" postgres pyoutreach_audience_changes \
+  --source-config '{"host": "db", "port": 5432, "database": "pch", "username": "reader", "password": "..."}'
+pyreverseetl create-activation to_pyoutreach audiences webhook \
+  --dest-config '{"url": "https://outreach.example/v1/sources/pyreverseetl/audience-changes", "auth": {"type": "bearer", "token": "<ingest key>"}}'
+pyreverseetl execute to_pyoutreach --idempotency-store sent.db --dlq-store dlq.db
+```
+
+Run `execute` on a schedule. Add `?seed=true` to the URL for the first load of
+an existing audience. PyOutreach's
+[`docs/INTEGRATIONS.md`](https://github.com/Mullassery/PyOutreach/blob/main/docs/INTEGRATIONS.md#pyreverseetl)
+has the row format.
+
 ### Squid-CRM activation
 
 The `squid-crm` destination (`squid` still works) posts a real create to `/rest/people` or
@@ -640,6 +669,9 @@ PYREVERSEETL_TEST_MINIO_ENDPOINT=http://localhost:9000 \
 ## Related projects
 
 Other tools from the same family, for adjacent parts of the data platform:
+
+- [PyCustomerHub](https://github.com/Mullassery/PyCustomerHub) — the CDP: identity, profiles, audiences and consent. Its audience changes are a PyReverseETL source.
+- [PyOutreach](https://github.com/Mullassery/PyOutreach) — the journey engine. PyReverseETL delivers PyCustomerHub's audience changes to it.
 
 - [StatGuardian](../StatGuardian) — fast, declarative data quality framework (Rust): schema validation, drift detection, anomaly detection.
 - [PyDBTGuard](../PyDBTGuard) — analyzes a dbt project's `manifest.json` to flag risky tests, map blast radius, and estimate test cost from static metadata.
