@@ -14,6 +14,24 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+### Changed
+- `execute` reports `partial_failure` when the destination refused some rows and `failed` when
+  none arrived. It used to say `success` either way. It exits 1 if nothing arrived or a refused
+  row was not kept in the dead-letter queue. Callers that only accept `success` need updating.
+- With `--paif`, dead-lettered rows are a `high` finding when the whole run was refused.
+- After upgrading, rows with a column affected by the first fix below are sent once more even
+  with an idempotency store, because their content is now different.
+
+### Fixed
+- PostgreSQL `NUMERIC`, `TIMESTAMP`, `DATE`, `TIME`, `UUID`, array, enum, `INET`, `INTERVAL` and
+  `BYTEA` columns, and MySQL `DECIMAL`, `DATE`, `TIME`, `YEAR`, `BIT`, binary and unsigned integer
+  columns, were read as `null` without a warning. They now keep their value. Decimals with more
+  digits than a JSON number can hold are sent as text, never rounded. A value that still cannot
+  be read stops the run with the column's name.
+- The PostgreSQL destination can write text values to `uuid`, date, time, numeric, enum and array
+  columns. It used to reject them.
+- Unsigned integers above 9223372036854775807 are no longer rounded when written to a database.
+
 ## [3.11.0] - 2026-12-14
 
 ### Added

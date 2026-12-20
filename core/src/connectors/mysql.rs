@@ -2,15 +2,17 @@
 // Real reads and writes over a live MySQL connection via sqlx.
 // Supports: Read, Write, Schema Detection, Incremental Reads, Batch Operations, Upsert
 
+use crate::connectors::sql_value::{decimal_to_json, unreadable_column};
 use crate::connectors::{
     Capability, ConnectionTest, ConnectorError, DestinationConnector, Record, Schema,
     SourceConnector,
 };
 use async_trait::async_trait;
 use serde_json::{Map, Value};
-use sqlx::mysql::{MySqlPoolOptions, MySqlRow};
+use sqlx::mysql::{MySqlColumn, MySqlPoolOptions, MySqlRow};
 use sqlx::MySqlPool;
-use sqlx::{Column, Row, TypeInfo};
+use sqlx::{Column, Executor, Row, SqlSafeStr, Statement, TypeInfo};
+use std::collections::HashSet;
 use tokio::sync::OnceCell;
 
 /// MySQL Connector Configuration
@@ -163,6 +165,9 @@ fn json_to_column_value(value: &Value) -> Option<ColumnValue> {
         Value::Number(n) => {
             if let Some(i) = n.as_i64() {
                 Some(ColumnValue::I64(i))
+            } else if n.is_u64() {
+                // Too big for a signed 64-bit parameter; a float would round it.
+                Some(ColumnValue::Text(n.to_string()))
             } else {
                 Some(ColumnValue::F64(n.as_f64().unwrap_or_default()))
             }
@@ -172,47 +177,67 @@ fn json_to_column_value(value: &Value) -> Option<ColumnValue> {
     }
 }
 
-/// Generic MySQL row -> JSON object mapping so this connector can work against
-/// any table without compile-time knowledge of its schema.
-fn mysql_row_to_json(row: &MySqlRow) -> Value {
-    let mut map = Map::new();
-    for col in row.columns() {
-        let name = col.name();
-        let type_name = col.type_info().name();
-        let value: Value = match type_name {
-            "TINYINT" | "SMALLINT" | "INT" | "MEDIUMINT" => row
-                .try_get::<i32, _>(name)
-                .map(Value::from)
-                .unwrap_or(Value::Null),
-            "BIGINT" => row
-                .try_get::<i64, _>(name)
-                .map(Value::from)
-                .unwrap_or(Value::Null),
-            "FLOAT" => row
-                .try_get::<f32, _>(name)
-                .map(|v| Value::from(v as f64))
-                .unwrap_or(Value::Null),
-            "DOUBLE" | "DECIMAL" => row
-                .try_get::<f64, _>(name)
-                .map(Value::from)
-                .unwrap_or(Value::Null),
-            "BOOLEAN" | "BOOL" => row
-                .try_get::<bool, _>(name)
-                .map(Value::from)
-                .unwrap_or(Value::Null),
-            "JSON" => row.try_get::<Value, _>(name).unwrap_or(Value::Null),
-            "TIMESTAMP" | "DATETIME" => row
-                .try_get::<chrono::NaiveDateTime, _>(name)
-                .map(|v| Value::from(v.and_utc().to_rfc3339()))
-                .unwrap_or(Value::Null),
-            _ => row
-                .try_get::<String, _>(name)
-                .map(Value::from)
-                .unwrap_or(Value::Null),
-        };
-        map.insert(name.to_string(), value);
+/// How to select one column so that [`mysql_row_to_json`] can read it. Types
+/// with no native decoding there are converted by MySQL.
+fn select_expression(column: &MySqlColumn) -> String {
+    let name = format!("`{}`", column.name().replace('`', "``"));
+    match column.type_info().name() {
+        "DECIMAL" | "DATE" | "TIME" | "SET" => format!("CAST(src.{name} AS CHAR) AS {name}"),
+        "YEAR" | "BIT" => format!("CAST(src.{name} AS UNSIGNED) AS {name}"),
+        "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" | "VECTOR" => {
+            format!("CONCAT('0x', HEX(src.{name})) AS {name}")
+        }
+        "GEOMETRY" => format!("ST_AsText(src.{name}) AS {name}"),
+        _ => format!("src.{name}"),
     }
-    Value::Object(map)
+}
+
+/// Generic MySQL row -> JSON object mapping so this connector can work against
+/// any table without compile-time knowledge of its schema. `columns` are the
+/// table's own columns, in the same order as the row's.
+fn mysql_row_to_json(row: &MySqlRow, columns: &[MySqlColumn]) -> crate::Result<Value> {
+    let mut map = Map::new();
+    for (i, column) in columns.iter().enumerate() {
+        let type_name = column.type_info().name();
+        let value = mysql_value_to_json(row, i, type_name)
+            .map_err(|e| unreadable_column(column.name(), type_name, e))?;
+        map.insert(column.name().to_string(), value.unwrap_or(Value::Null));
+    }
+    Ok(Value::Object(map))
+}
+
+fn mysql_value_to_json(row: &MySqlRow, i: usize, type_name: &str) -> sqlx::Result<Option<Value>> {
+    Ok(match type_name {
+        "TINYINT" | "SMALLINT" | "INT" | "MEDIUMINT" | "BIGINT" => {
+            row.try_get::<Option<i64>, _>(i)?.map(Value::from)
+        }
+        "TINYINT UNSIGNED" | "SMALLINT UNSIGNED" | "INT UNSIGNED" | "MEDIUMINT UNSIGNED"
+        | "BIGINT UNSIGNED" | "YEAR" | "BIT" => row.try_get::<Option<u64>, _>(i)?.map(Value::from),
+        "FLOAT" => row.try_get::<Option<f32>, _>(i)?.map(Value::from),
+        "DOUBLE" => row.try_get::<Option<f64>, _>(i)?.map(Value::from),
+        "DECIMAL" => row
+            .try_get::<Option<String>, _>(i)?
+            .map(|v| decimal_to_json(&v)),
+        "BOOLEAN" => row.try_get::<Option<bool>, _>(i)?.map(Value::from),
+        "JSON" => row.try_get::<Option<Value>, _>(i)?,
+        "TIMESTAMP" | "DATETIME" => match row.try_get::<Option<chrono::NaiveDateTime>, _>(i) {
+            Ok(v) => v.map(|v| Value::from(v.and_utc().to_rfc3339())),
+            // `0000-00-00 00:00:00` is MySQL's way of writing "no date".
+            Err(sqlx::Error::ColumnDecode { source, .. })
+                if source.is::<sqlx::error::UnexpectedNullError>() =>
+            {
+                None
+            }
+            Err(e) => return Err(e),
+        },
+        _ => row.try_get::<Option<String>, _>(i)?.map(Value::from),
+    })
+}
+
+/// Whether `text` is a binary value as this connector reads them (`0xDEADBEEF`).
+fn is_hex_binary(text: &str) -> bool {
+    text.strip_prefix("0x")
+        .is_some_and(|hex| hex.len() % 2 == 0 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// MySQL Connector
@@ -257,14 +282,40 @@ impl MySQLConnector {
             .await
     }
 
-    fn record_from_row(&self, row: &MySqlRow) -> Record {
-        let data = mysql_row_to_json(row);
+    /// The table's columns, and the select list that reads them without loss.
+    async fn table_columns(&self, pool: &MySqlPool) -> crate::Result<(Vec<MySqlColumn>, String)> {
+        let query = format!("SELECT * FROM `{}`", self.config.table);
+        let statement = pool
+            .prepare(sqlx::AssertSqlSafe(query).into_sql_str())
+            .await
+            .map_err(|e| crate::Error::ConnectorError(format!("reading columns failed: {e}")))?;
+        let columns = statement.columns().to_vec();
+        let list = columns
+            .iter()
+            .map(select_expression)
+            .collect::<Vec<_>>()
+            .join(", ");
+        Ok((columns, list))
+    }
+
+    fn records_from_rows(
+        &self,
+        rows: &[MySqlRow],
+        columns: &[MySqlColumn],
+    ) -> crate::Result<Vec<Record>> {
+        rows.iter()
+            .map(|row| self.record_from_row(row, columns))
+            .collect()
+    }
+
+    fn record_from_row(&self, row: &MySqlRow, columns: &[MySqlColumn]) -> crate::Result<Record> {
+        let data = mysql_row_to_json(row, columns)?;
         let id = data
             .get("id")
             .or_else(|| data.get("customer_id"))
             .map(|v| v.to_string().trim_matches('"').to_string())
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        Record {
+        Ok(Record {
             id,
             data,
             metadata: crate::connectors::RecordMetadata {
@@ -273,7 +324,7 @@ impl MySQLConnector {
                 received_at: chrono::Utc::now().to_rfc3339(),
                 operation: crate::connectors::RecordOperation::Insert,
             },
-        }
+        })
     }
 }
 
@@ -339,24 +390,29 @@ impl SourceConnector for MySQLConnector {
 
     async fn read_all(&self) -> crate::Result<Vec<Record>> {
         let pool = self.pool().await?;
-        let query = format!("SELECT * FROM `{}`", self.config.table);
+        let (columns, list) = self.table_columns(pool).await?;
+        let query = format!("SELECT {list} FROM `{}` AS src", self.config.table);
         let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .fetch_all(pool)
             .await
             .map_err(|e| crate::Error::ConnectorError(format!("read_all failed: {e}")))?;
-        Ok(rows.iter().map(|r| self.record_from_row(r)).collect())
+        self.records_from_rows(&rows, &columns)
     }
 
     async fn read_batch(&self, offset: u64, limit: u64) -> crate::Result<Vec<Record>> {
         let pool = self.pool().await?;
-        let query = format!("SELECT * FROM `{}` LIMIT ? OFFSET ?", self.config.table);
+        let (columns, list) = self.table_columns(pool).await?;
+        let query = format!(
+            "SELECT {list} FROM `{}` AS src LIMIT ? OFFSET ?",
+            self.config.table
+        );
         let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(limit)
             .bind(offset)
             .fetch_all(pool)
             .await
             .map_err(|e| crate::Error::ConnectorError(format!("read_batch failed: {e}")))?;
-        Ok(rows.iter().map(|r| self.record_from_row(r)).collect())
+        self.records_from_rows(&rows, &columns)
     }
 
     async fn read_incremental(&self, last_value: &str) -> crate::Result<Vec<Record>> {
@@ -366,8 +422,9 @@ impl SourceConnector for MySQLConnector {
             )
         })?;
         let pool = self.pool().await?;
+        let (columns, list) = self.table_columns(pool).await?;
         let query = format!(
-            "SELECT * FROM `{}` WHERE `{}` > ? ORDER BY `{}`",
+            "SELECT {list} FROM `{}` AS src WHERE src.`{}` > ? ORDER BY src.`{}`",
             self.config.table, column, column
         );
         let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
@@ -375,7 +432,7 @@ impl SourceConnector for MySQLConnector {
             .fetch_all(pool)
             .await
             .map_err(|e| crate::Error::ConnectorError(format!("read_incremental failed: {e}")))?;
-        Ok(rows.iter().map(|r| self.record_from_row(r)).collect())
+        self.records_from_rows(&rows, &columns)
     }
 
     fn capabilities(&self) -> Vec<Capability> {
@@ -413,6 +470,16 @@ impl DestinationConnector for MySQLConnector {
     async fn write_batch(&self, records: &[Record]) -> crate::Result<usize> {
         let pool = self.pool().await?;
         let mut written = 0usize;
+        let binary_columns: HashSet<String> = self
+            .table_columns(pool)
+            .await?
+            .0
+            .iter()
+            .filter(|c| {
+                c.type_info().name().contains("BINARY") || c.type_info().name().contains("BLOB")
+            })
+            .map(|c| c.name().to_string())
+            .collect();
 
         for record in records {
             let obj = match record.data.as_object() {
@@ -440,7 +507,16 @@ impl DestinationConnector for MySQLConnector {
                 .map(|(c, _)| format!("`{c}`"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let placeholders = columns.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+            let placeholders = columns
+                .iter()
+                .map(|(c, value)| match value {
+                    ColumnValue::Text(t) if binary_columns.contains(*c) && is_hex_binary(t) => {
+                        "UNHEX(SUBSTRING(?, 3))"
+                    }
+                    _ => "?",
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
 
             let mut query = format!(
                 "INSERT INTO `{}` ({}) VALUES ({})",
@@ -649,5 +725,97 @@ mod tests {
         .execute(pool)
         .await
         .unwrap();
+    }
+
+    /// DECIMAL, DATE, unsigned integers and others used to be read as `null`.
+    #[tokio::test]
+    #[ignore]
+    async fn real_mysql_every_type_survives_read_and_write() {
+        let source = MySQLConnector::new(docker_test_config("prx_types_src"));
+        let dest = MySQLConnector::new(docker_test_config("prx_types_dst"));
+        let pool = source.pool().await.expect("connect to test mysql");
+        let run = |sql: String| async move {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                .execute(pool)
+                .await
+                .unwrap();
+        };
+        for table in ["prx_types_src", "prx_types_dst"] {
+            run(format!("DROP TABLE IF EXISTS {table}")).await;
+            run(format!(
+                "CREATE TABLE {table} (id INT PRIMARY KEY, amount DECIMAL(12,2), \
+                 big DECIMAL(40,9), visits INT UNSIGNED, huge BIGINT UNSIGNED, small TINYINT UNSIGNED, \
+                 flag BOOLEAN, born DATE, wake TIME, yr YEAR, mood ENUM('happy','sad'), \
+                 opts SET('a','b'), bits BIT(8), raw VARBINARY(8), doc JSON, seen DATETIME, \
+                 note TEXT, nothing DECIMAL(5,2))"
+            ))
+            .await;
+        }
+        run(
+            "INSERT INTO prx_types_src VALUES (1, 1234.50, 12345678901234567890.123456789, \
+             4000000000, 18446744073709551615, 200, TRUE, '1990-05-17', '07:30:00', 2024, 'happy', \
+             'a,b', b'101', x'DEADBEEF', '{\"k\": [1, 2]}', '2026-01-02 03:04:05', 'hi', NULL)"
+                .to_string(),
+        )
+        .await;
+
+        let rows = SourceConnector::read_all(&source).await.unwrap();
+        assert_eq!(
+            rows[0].data,
+            json!({
+                "id": 1,
+                "amount": 1234.5,
+                "big": "12345678901234567890.123456789",
+                "visits": 4000000000u64,
+                "huge": 18446744073709551615u64,
+                "small": 200,
+                "flag": true,
+                "born": "1990-05-17",
+                "wake": "07:30:00",
+                "yr": 2024,
+                "mood": "happy",
+                "opts": "a,b",
+                "bits": 5,
+                "raw": "0xDEADBEEF",
+                "doc": {"k": [1, 2]},
+                "seen": "2026-01-02T03:04:05+00:00",
+                "note": "hi",
+                "nothing": null,
+            })
+        );
+        let batch = SourceConnector::read_batch(&source, 0, 10).await.unwrap();
+        assert_eq!(batch[0].data, rows[0].data);
+
+        for _ in 0..2 {
+            DestinationConnector::write_batch(&dest, &rows)
+                .await
+                .unwrap();
+        }
+        let back = SourceConnector::read_all(&dest).await.unwrap();
+        assert_eq!(back[0].data, rows[0].data);
+        for table in ["prx_types_src", "prx_types_dst"] {
+            run(format!("DROP TABLE {table}")).await;
+        }
+    }
+
+    /// `0000-00-00` means "no date" in MySQL; it must not stop the read.
+    #[tokio::test]
+    #[ignore]
+    async fn real_mysql_zero_datetime_reads_as_null() {
+        let source = MySQLConnector::new(docker_test_config("prx_zero_date"));
+        let pool = source.pool().await.expect("connect to test mysql");
+        for sql in [
+            "DROP TABLE IF EXISTS prx_zero_date",
+            "CREATE TABLE prx_zero_date (id INT PRIMARY KEY, seen DATETIME)",
+            "INSERT IGNORE INTO prx_zero_date VALUES (1, '0000-00-00 00:00:00')",
+        ] {
+            sqlx::raw_sql(sql).execute(pool).await.unwrap();
+        }
+        let rows = SourceConnector::read_all(&source).await.unwrap();
+        assert_eq!(rows[0].data, json!({"id": 1, "seen": null}));
+        sqlx::raw_sql("DROP TABLE prx_zero_date")
+            .execute(pool)
+            .await
+            .unwrap();
     }
 }

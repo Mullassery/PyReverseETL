@@ -430,10 +430,17 @@ class CLIInterface:
             }
 
         run_id = result.run_id
+        status = _run_status(result)
+        message = f"Activation executed: {result.rows_written} rows written to {activation['destination']}"
+        if result.rows_failed:
+            message += (
+                f", {result.rows_failed} refused "
+                f"({result.rows_dead_lettered} kept in the dead-letter queue)"
+            )
         self.runs[run_id] = {
             "run_id": run_id,
             "activation_id": activation_id,
-            "status": "success" if result.rows_failed == 0 else "partial_failure",
+            "status": status,
             "rows_synced": result.rows_written,
             "rows_read": result.rows_read,
             "rows_failed": result.rows_failed,
@@ -454,7 +461,7 @@ class CLIInterface:
         self._save_state()
 
         return {
-            "status": "success",
+            "status": status,
             "run_id": run_id,
             "activation_id": activation_id,
             "rows_synced": result.rows_written,
@@ -470,7 +477,7 @@ class CLIInterface:
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "duration_ms": result.duration_ms,
-            "message": f"Activation executed: {result.rows_written} rows written to {activation['destination']}",
+            "message": message,
         }
 
     def get_run_status(self, run_id: str) -> dict:
@@ -840,7 +847,7 @@ def _activation_exit_code(cli, activation_id: str, result: dict) -> int:
         print(json.dumps({"error": f"--fail-on must be one of {', '.join(_paif.SEVERITIES)}, never"}))
         return 2
     if paif_path is None and "--fail-on" not in sys.argv:
-        return 0 if result.get("status") == "success" else 1
+        return _delivery_exit_code(result)
     activation = cli.activations.get(activation_id)
     workflow = cli.workflows.get((activation or {}).get("workflow_id"))
     doc = paif_report.new_document(sys.argv[1:], activation_id)
@@ -848,6 +855,25 @@ def _activation_exit_code(cli, activation_id: str, result: dict) -> int:
     if paif_path is not None:
         doc.write(paif_path)
     return paif_report.exit_code(doc, fail_on)
+
+
+def _run_status(result) -> str:
+    """``success``, ``partial_failure``, or ``failed`` when rows were refused
+    and none was delivered by this run or an earlier one."""
+    if not result.rows_failed:
+        return "success"
+    if result.rows_written or result.rows_skipped_idempotent:
+        return "partial_failure"
+    return "failed"
+
+
+def _delivery_exit_code(result: dict) -> int:
+    """0 when every row was delivered, or the refused ones were all kept in the
+    dead-letter queue for replay. 1 when rows were lost or nothing arrived."""
+    status = result.get("status")
+    if status == "partial_failure":
+        return int(result["rows_failed"] > result["rows_dead_lettered"])
+    return 0 if status == "success" else 1
 
 
 def _parse_config_arg(argv, flag: str):
