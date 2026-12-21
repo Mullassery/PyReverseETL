@@ -2,10 +2,19 @@
 
 **The open operational data activation runtime: move data from a source system into the tools your team actually works in, with a real lineage graph and real compliance enforcement.**
 
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![PyPI](https://img.shields.io/pypi/v/pyreverseetl)](https://pypi.org/project/pyreverseetl/)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)](https://www.python.org)
-[![CI](../PyReverseETL/actions/workflows/ci.yml/badge.svg)](../PyReverseETL/actions/workflows/ci.yml)
+<!-- badges:start -->
+[![PyPI Version](https://img.shields.io/pypi/v/PyReverseETL?logo=pypi&logoColor=white)](https://pypi.org/project/PyReverseETL/)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/PyReverseETL?label=downloads%2Fmonth&logo=pypi&logoColor=white)](https://pypistats.org/packages/pyreverseetl)
+[![Python Versions](https://img.shields.io/pypi/pyversions/PyReverseETL?logo=python&logoColor=white)](https://pypi.org/project/PyReverseETL/)
+[![License](https://img.shields.io/github/license/Mullassery/PyReverseETL)](https://github.com/Mullassery/PyReverseETL/blob/main/LICENSE)
+
+[![CI](https://github.com/Mullassery/PyReverseETL/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mullassery/PyReverseETL/actions/workflows/ci.yml)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Mullassery/PyReverseETL?style=social)](https://github.com/Mullassery/PyReverseETL/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/Mullassery/PyReverseETL?style=social)](https://github.com/Mullassery/PyReverseETL/forks)
+[![Last Commit](https://img.shields.io/github/last-commit/Mullassery/PyReverseETL)](https://github.com/Mullassery/PyReverseETL/commits/main)
+[![Open Issues](https://img.shields.io/github/issues/Mullassery/PyReverseETL)](https://github.com/Mullassery/PyReverseETL/issues)
+<!-- badges:end -->
 
 ## What it is
 
