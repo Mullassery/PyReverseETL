@@ -111,6 +111,8 @@ fn json_to_column_value(value: &Value) -> Option<ColumnValue> {
 }
 
 enum ColumnValue {
+    /// JSON null, written as SQL NULL so an upsert clears the old value.
+    Null,
     Bool(bool),
     I64(i64),
     F64(f64),
@@ -512,6 +514,12 @@ impl DestinationConnector for PostgreSQLConnector {
         let pool = self.pool().await?;
         let mut written = 0usize;
         let targets = self.target_columns(pool).await?;
+        // One transaction for the batch: a row that fails leaves none of the
+        // batch written, instead of an unknown prefix of it.
+        let mut tx = pool
+            .begin()
+            .await
+            .map_err(|e| crate::Error::ConnectorError(format!("write failed: {e}")))?;
 
         for record in records {
             let obj = match record.data.as_object() {
@@ -526,6 +534,7 @@ impl DestinationConnector for PostgreSQLConnector {
                         (Value::Array(items), Some(t)) if t.category == "A" => {
                             Some(ColumnValue::Text(array_literal(items)))
                         }
+                        (Value::Null, _) => Some(ColumnValue::Null),
                         _ => json_to_column_value(v),
                     };
                     value.map(|cv| (k, cv))
@@ -549,14 +558,22 @@ impl DestinationConnector for PostgreSQLConnector {
                 .join(", ");
             // Postgres won't turn a text parameter into a uuid, date, numeric,
             // enum or array by itself, so cast it to the column's own type.
+            // NULL is written into the SQL text (it has no type to bind as),
+            // so parameters are numbered over the other columns only.
+            let mut param = 0;
             let placeholders = columns
                 .iter()
-                .enumerate()
-                .map(|(i, (c, value))| match (value, targets.get(*c)) {
-                    (ColumnValue::Text(_), Some(t)) if t.category != "S" && !t.is_json => {
-                        format!("${}::text::{}", i + 1, t.cast)
+                .map(|(c, value)| {
+                    if matches!(value, ColumnValue::Null) {
+                        return "NULL".to_string();
                     }
-                    _ => format!("${}", i + 1),
+                    param += 1;
+                    match (value, targets.get(*c)) {
+                        (ColumnValue::Text(_), Some(t)) if t.category != "S" && !t.is_json => {
+                            format!("${param}::text::{}", t.cast)
+                        }
+                        _ => format!("${param}"),
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -583,6 +600,7 @@ impl DestinationConnector for PostgreSQLConnector {
             let mut q = sqlx::query(sqlx::AssertSqlSafe(query.as_str()));
             for (_, value) in &columns {
                 q = match value {
+                    ColumnValue::Null => q,
                     ColumnValue::Bool(b) => q.bind(*b),
                     ColumnValue::I64(i) => q.bind(*i),
                     ColumnValue::F64(f) => q.bind(*f),
@@ -591,12 +609,15 @@ impl DestinationConnector for PostgreSQLConnector {
                 };
             }
 
-            q.execute(pool)
+            q.execute(&mut *tx)
                 .await
                 .map_err(|e| crate::Error::ConnectorError(format!("write failed: {e}")))?;
             written += 1;
         }
 
+        tx.commit()
+            .await
+            .map_err(|e| crate::Error::ConnectorError(format!("write failed: {e}")))?;
         Ok(written)
     }
 
@@ -978,5 +999,96 @@ mod tests {
         let values: Vec<&Value> = rows.iter().map(|r| &r.data["v"]).collect();
         assert_eq!(values, [&json!(9), &json!(20.5), &json!(100)]);
         run_sql(pool, "DROP TABLE prx_numeric_cursor").await;
+    }
+
+    fn plain_record(data: Value) -> Record {
+        Record {
+            id: data["id"].to_string(),
+            data,
+            metadata: crate::connectors::RecordMetadata {
+                source: "test".to_string(),
+                source_timestamp: None,
+                received_at: chrono::Utc::now().to_rfc3339(),
+                operation: crate::connectors::RecordOperation::Insert,
+            },
+        }
+    }
+
+    async fn fresh_table(table: &str, columns: &str) -> (PostgreSQLConfig, PgPool) {
+        let config = docker_test_config(table);
+        let connector = PostgreSQLConnector::new(config.clone());
+        let pool = connector
+            .pool()
+            .await
+            .expect("connect to test postgres")
+            .clone();
+        for sql in [
+            format!("DROP TABLE IF EXISTS \"{table}\""),
+            format!("CREATE TABLE \"{table}\" ({columns})"),
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        (config, pool)
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn real_postgres_upsert_with_null_clears_the_old_value() {
+        let (config, pool) = fresh_table(
+            "null_upsert_test",
+            "id INT PRIMARY KEY, name TEXT, score INT, tags TEXT[], extra JSONB",
+        )
+        .await;
+        let dest = PostgreSQLConnector::new(config);
+        DestinationConnector::write_batch(
+            &dest,
+            &[plain_record(
+                json!({"id": 1, "name": "Ann", "score": 5, "tags": ["a"], "extra": {"k": 1}}),
+            )],
+        )
+        .await
+        .unwrap();
+        DestinationConnector::write_batch(
+            &dest,
+            &[plain_record(
+                json!({"id": 1, "name": null, "score": null, "tags": null, "extra": null}),
+            )],
+        )
+        .await
+        .unwrap();
+        let row: (
+            Option<String>,
+            Option<i32>,
+            Option<Vec<String>>,
+            Option<Value>,
+        ) = sqlx::query_as("SELECT name, score, tags, extra FROM null_upsert_test WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(row, (None, None, None, None));
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn real_postgres_batch_is_all_or_nothing() {
+        let (config, pool) =
+            fresh_table("atomic_batch_test", "id INT PRIMARY KEY, n INT NOT NULL").await;
+        let dest = PostgreSQLConnector::new(config.clone());
+        let rows = [
+            plain_record(json!({"id": 1, "n": 1})),
+            plain_record(json!({"id": 2, "n": 2})),
+            plain_record(json!({"id": 3, "n": "not a number"})),
+        ];
+        assert!(DestinationConnector::write_batch(&dest, &rows)
+            .await
+            .is_err());
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM atomic_batch_test")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0, "a failed batch must leave nothing written");
     }
 }
