@@ -8,6 +8,7 @@ read and transparently re-encrypted on the next save.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import secrets
@@ -78,6 +79,38 @@ def load_state(path: str | Path) -> dict[str, Any]:
         raise SecureStateError(f"state file {path} is neither encrypted nor valid JSON")
 
 
+@contextlib.contextmanager
+def state_lock(path: str | Path):
+    """Hold an exclusive lock on ``<path>.lock`` (beside the state file) so a
+    read-modify-write of the state is not interleaved with another process's."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(path.name + ".lock"), "a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:  # LK_LOCK gives up after ~10 s; keep waiting
+                    continue
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 def save_state(path: str | Path, data: dict[str, Any]) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -94,6 +127,7 @@ __all__ = [
     "encrypt_bytes",
     "load_state",
     "save_state",
+    "state_lock",
 ]
 
 

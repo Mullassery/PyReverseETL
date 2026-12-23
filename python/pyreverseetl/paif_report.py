@@ -85,7 +85,8 @@ def add_run(
     def add(rule: str, severity: str, category: str, message: str, recommendation: str, **evidence: Any) -> None:
         doc.add(rule, severity, category, rid, message, evidence=evidence, recommendation=recommendation, related=related)
 
-    if result.get("status") != "success":
+    # "partial_failure" and "failed" runs did run: report their rows below.
+    if result.get("status") not in ("success", "partial_failure", "failed"):
         message = str(result.get("message") or result.get("error") or "activation failed")
         if message.startswith("Blocked by"):
             validation = result.get("validation") or {}
@@ -142,7 +143,8 @@ def add_run(
     if dead:
         add(
             "REVERSE_ETL.ROWS.DEAD_LETTERED",
-            "medium",
+            # Nothing reached the destination: that is a failed run, kept or not.
+            "high" if result.get("status") == "failed" else "medium",
             "execution",
             f"{dead} row(s) refused by {destination} were kept in the dead-letter queue and were not delivered.",
             "Inspect the dead-letter store, fix the rows or the mapping, and replay them.",

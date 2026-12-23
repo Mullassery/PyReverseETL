@@ -633,7 +633,7 @@ pyreverseetl execute ltv_to_hubspot --dlq-store dlq.db --paif reports/ltv_to_hub
   never row values.
 * With `PAIF_OUTPUT_DIR` set, a copy goes to the family's inbox, and
   `TRACEPARENT` / `PAIF_CORRELATION_ID` tie the run to the others.
-* Exit codes: 0 ok; 1 the run failed or was blocked, or with `--paif` a
+* Exit codes: 0 ok; 1 the run failed, was blocked or lost refused rows, or with `--paif` a
   finding at `--fail-on` or worse (default `high`); 2 an unknown activation or
   bad flag. Before this, a blocked or failed run printed an error and exited 0.
 
