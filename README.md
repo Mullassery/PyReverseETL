@@ -115,6 +115,24 @@ modules from earlier work remain unwired and are called out as such above. For a
 file-and-line-referenced list of what's tested vs. untested vs. broken vs. not built, see
 [`docs/internal/ROADMAP_HONEST.md`](docs/internal/ROADMAP_HONEST.md). Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
+## What is tested
+
+**Well**: automated tests run the real code, including failures, against the real database or service it needs. **Partly**: only some paths are tested, or a local stand-in replaces the outside service. **No**: no automated test runs it. Try anything not marked **Well** with your own setup before you rely on it.
+
+| Area | Tested | How | Not tested |
+|---|---|---|---|
+| PostgreSQL to webhook | **Well** | A real database, also as part of the route from PyCustomerHub to PyOutreach | About 400 rows a second, one request per row; larger loads |
+| Skipping rows already sent, retries, dead letters | **Well** | Repeated runs, outages and a lost record of what was sent | A run where nothing arrived still says success and exits 0; do not rely on the exit code yet |
+| Consent, erasure and restriction checks | **Well** | Against files written by PyDSR and PyConsent records | No known gap |
+| PostgreSQL column types | **Partly** | Text, numbers and dates of common kinds | UUID, NUMERIC and arrays are read as empty |
+| MySQL and S3 | **Partly** | Tests that need Docker, and are skipped without it | Real Amazon S3 |
+| Salesforce, HubSpot, Marketo, Squid-CRM | **Partly** | Local stand-ins that check each request | Real accounts |
+| Python connectors (SQLite, DuckDB) | **Partly** | Temporary local databases | The psycopg one, unless a server is set up |
+| Reading only what changed | **No** | No test | It is not connected: every run reads the whole table |
+| Kafka, HDFS, Spark | **No** | No test | Not connected to a sync |
+
+Last checked: 2026-12-23.
+
 ## Installation
 
 ```bash
