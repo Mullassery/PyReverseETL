@@ -14,6 +14,10 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+### Fixed
+- `SparkTransformer::execute_local()` returned a fixed "1000 in, 950 out, SUCCEEDED" without running
+  anything. It now returns an error, like `submit()`.
+
 ## [3.11.0] - 2026-12-14
 
 ### Added
