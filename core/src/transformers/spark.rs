@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::time::Instant;
 
 /// PySpark auto-scaling policy
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -174,27 +173,14 @@ impl SparkTransformer {
         cmd
     }
 
-    /// Simulate job execution (for testing/local use).
+    /// Run the job locally.
     ///
-    /// The record counts below are a fixed simulation (1000 in / 950 out) used
-    /// to exercise the pipeline; only `execution_time_ms` reflects real elapsed
-    /// wall-clock time for this call. No Spark job is actually run.
+    /// Not implemented: there is no local Spark runner, so this is an error
+    /// rather than a made-up [`SparkJobResult`].
     pub fn execute_local(&self) -> crate::Result<SparkJobResult> {
-        let start = Instant::now();
-
-        // Simulate transformation: 1000 input records → 950 output records (5% filtered)
-        let records_processed = 1000;
-        let records_output = (records_processed as f64 * 0.95) as u64;
-        let execution_time_ms = start.elapsed().as_millis() as u64;
-
-        Ok(SparkJobResult {
-            job_id: self.job_id.clone(),
-            status: "SUCCEEDED".to_string(),
-            records_processed,
-            records_output,
-            execution_time_ms,
-            error_message: None,
-        })
+        Err(crate::Error::Internal(
+            "Local Spark execution is not implemented; no Spark job was run.".to_string(),
+        ))
     }
 
     /// Submit job to a Spark cluster.
@@ -203,13 +189,10 @@ impl SparkTransformer {
     /// left PySpark/distributed transformation out (it needs a live Spark
     /// cluster or at least a local `spark-submit` binary, neither of which is
     /// available or meaningfully testable here) in favor of building real
-    /// reverse-ETL connectors, lineage, and compliance. It currently delegates
-    /// to [`Self::execute_local`], which returns **fixed, fabricated** numbers
-    /// (1000 processed / 950 output) regardless of `self.config` -- do not
-    /// treat its `SparkJobResult` as real job telemetry.
+    /// reverse-ETL connectors, lineage, and compliance. It always returns an error.
     pub async fn submit(&self) -> crate::Result<SparkJobResult> {
         Err(crate::Error::Internal(
-            "Spark cluster submission is not implemented; no spark-submit/Spark cluster integration exists yet. Use build_spark_submit_command() to inspect the intended command, and execute_local() only for local simulation/tests."
+            "Spark cluster submission is not implemented; no spark-submit/Spark cluster integration exists yet. Use build_spark_submit_command() to inspect the intended command."
                 .to_string(),
         ))
     }
@@ -502,18 +485,13 @@ mod tests {
     }
 
     #[test]
-    fn test_spark_transformer_execute_local() {
-        let config = SparkConfig {
+    fn test_spark_transformer_execute_local_is_an_explicit_error() {
+        let transformer = SparkTransformer::new(SparkConfig {
             script: "transform.py".to_string(),
             ..Default::default()
-        };
-
-        let transformer = SparkTransformer::new(config);
-        let result = transformer.execute_local().unwrap();
-
-        assert_eq!(result.status, "SUCCEEDED");
-        assert_eq!(result.records_processed, 1000);
-        assert_eq!(result.records_output, 950);
+        });
+        let error = transformer.execute_local().unwrap_err();
+        assert!(error.to_string().contains("no Spark job was run"));
     }
 
     #[test]
