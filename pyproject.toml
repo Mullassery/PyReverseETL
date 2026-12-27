@@ -48,5 +48,6 @@ features = ["pyo3/extension-module"]
 include = ["LICENSE"]
 
 [project.urls]
+Homepage = "https://github.com/Mullassery/PyReverseETL"
 Repository = "https://github.com/Mullassery/PyReverseETL"
 Issues = "https://github.com/Mullassery/PyReverseETL/issues"
