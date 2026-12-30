@@ -1,0 +1,217 @@
+{
+  "description": "Who makes each event, and who may listen. A product makes only its own.",
+  "events": {
+    "crm.contact.created": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.contact.updated": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.contact.deleted": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.lead.created": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.lead.updated": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.lead.deleted": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.company.created": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.company.updated": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.company.deleted": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.opportunity.created": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.opportunity.updated": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "crm.opportunity.deleted": {
+      "producer": "squid-crm",
+      "consumers": [
+        "pycustomerhub",
+        "pyoutreach"
+      ]
+    },
+    "customer.profile.updated": {
+      "producer": "pycustomerhub",
+      "consumers": [
+        "squid-crm",
+        "pyoutreach"
+      ]
+    },
+    "customer.profile.merged": {
+      "producer": "pycustomerhub",
+      "consumers": [
+        "squid-crm",
+        "pyoutreach"
+      ]
+    },
+    "customer.profile.erased": {
+      "producer": "pycustomerhub",
+      "consumers": [
+        "squid-crm",
+        "pyoutreach"
+      ]
+    },
+    "customer.audience.entered": {
+      "producer": "pycustomerhub",
+      "consumers": [
+        "pyoutreach"
+      ]
+    },
+    "customer.audience.exited": {
+      "producer": "pycustomerhub",
+      "consumers": [
+        "pyoutreach"
+      ]
+    },
+    "engagement.message.sent": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.delivered": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.displayed": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.opened": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.clicked": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.replied": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.failed": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.bounced": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.complained": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.message.unsubscribed": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.conversation.received": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm",
+        "pycustomerhub"
+      ]
+    },
+    "engagement.conversation.handed_over": {
+      "producer": "pyoutreach",
+      "consumers": [
+        "squid-crm"
+      ]
+    },
+    "journey.started": {
+      "producer": "pyoutreach",
+      "consumers": []
+    },
+    "journey.finished": {
+      "producer": "pyoutreach",
+      "consumers": []
+    },
+    "transport.delivery.failed": {
+      "producer": "pyreverseetl",
+      "consumers": []
+    }
+  }
+}

@@ -7,6 +7,13 @@ on:
     branches: [main]
 
 jobs:
+  boundaries:
+    name: Boundaries between the products
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 schemas/shared/check.py .
+
   rust-build:
     name: Rust Build & Test
     runs-on: ubuntu-latest

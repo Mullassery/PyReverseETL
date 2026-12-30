@@ -48,9 +48,40 @@ impl IdempotencyLedger {
             )",
             [],
         )?;
+        // Where each feed goes on from, per destination.
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS source_cursors (
+                source_key TEXT NOT NULL,
+                destination_key TEXT NOT NULL,
+                cursor TEXT NOT NULL,
+                PRIMARY KEY (source_key, destination_key)
+            )",
+            [],
+        )?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
+    }
+
+    pub fn cursor(&self, source: &str, destination: &str) -> crate::Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT cursor FROM source_cursors WHERE source_key = ?1 AND destination_key = ?2",
+                params![source, destination],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_cursor(&self, source: &str, destination: &str, cursor: &str) -> crate::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO source_cursors (source_key, destination_key, cursor) VALUES (?1, ?2, ?3)
+             ON CONFLICT(source_key, destination_key) DO UPDATE SET cursor = excluded.cursor",
+            params![source, destination, cursor],
+        )?;
+        Ok(())
     }
 
     /// True only if this exact record content (`content_hash`) was already
@@ -72,6 +103,26 @@ impl IdempotencyLedger {
             )
             .optional()?;
         Ok(existing.as_deref() == Some(content_hash))
+    }
+
+    /// `already_synced` for a record's content. Also true if a version up to
+    /// 3.11 sent it, so an upgrade sends nothing twice.
+    pub fn already_sent(
+        &self,
+        destination_key: &str,
+        record_id: &str,
+        content: &serde_json::Value,
+    ) -> crate::Result<bool> {
+        let hash = content_hash(content);
+        if self.already_synced(destination_key, record_id, &hash)? {
+            return Ok(true);
+        }
+        let old = legacy_content_hash(content);
+        if self.already_synced(destination_key, record_id, &old)? {
+            self.mark_synced(destination_key, record_id, &hash)?;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     /// Record that `record_id` with this exact `content_hash` was
@@ -107,7 +158,17 @@ impl IdempotencyLedger {
 /// insertion order (so hashing the same logical content twice always
 /// produces the same hash, regardless of which `serde_json::Map`
 /// implementation/ordering produced the `Value`).
+///
+/// SHA-256, because this is kept on disk: the standard library's hasher may
+/// change with any Rust release, and then every record would be sent again.
 pub fn content_hash(value: &serde_json::Value) -> String {
+    use sha2::{Digest, Sha256};
+
+    hex::encode(Sha256::digest(canonicalize(value).to_string()))
+}
+
+/// The hash that versions up to 3.11 stored.
+fn legacy_content_hash(value: &serde_json::Value) -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 
@@ -150,6 +211,36 @@ mod tests {
         let a = json!({"email": "x@y.com"});
         let b = json!({"email": "y@z.com"});
         assert_ne!(content_hash(&a), content_hash(&b));
+    }
+
+    #[test]
+    fn content_hash_never_changes() {
+        assert_eq!(
+            content_hash(&json!({"b": [1, {"y": 2, "x": null}], "a": "é"})),
+            hex_of(r#"{"a":"é","b":[1,{"x":null,"y":2}]}"#)
+        );
+        assert_eq!(content_hash(&json!({})).len(), 64);
+    }
+
+    fn hex_of(text: &str) -> String {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(text))
+    }
+
+    #[test]
+    fn what_an_older_version_sent_is_not_sent_again() {
+        let ledger = IdempotencyLedger::in_memory().unwrap();
+        let record = json!({"id": 1, "email": "x@y.com"});
+        ledger
+            .mark_synced("webhook:x", "1", &legacy_content_hash(&record))
+            .unwrap();
+        assert!(ledger.already_sent("webhook:x", "1", &record).unwrap());
+        // From then on under the new hash.
+        assert!(ledger
+            .already_synced("webhook:x", "1", &content_hash(&record))
+            .unwrap());
+        let changed = json!({"id": 1, "email": "z@y.com"});
+        assert!(!ledger.already_sent("webhook:x", "1", &changed).unwrap());
     }
 
     #[test]

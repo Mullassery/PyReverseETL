@@ -12,11 +12,9 @@ pub use metrics::{MetricsCollector, SyncMetrics};
 pub use metrics_server::{MetricsHistory, MetricsServer, MetricsSnapshot};
 pub use traces::{SyncTracer, TraceSpan, TraceSummary};
 
-/// Initialize OpenTelemetry for PyReverseETL
+/// Writes one log line and sends nothing. Sending to an observability tool is
+/// in `python/pyreverseetl/telemetry.py`. Kept for programs that call it.
 pub fn init_otel(service_name: &str, version: &str) -> Result<(), String> {
-    // Initialize OpenTelemetry with service metadata
-    // Production: configure with exporters (Prometheus, Jaeger, Datadog, etc.)
-
     tracing::info!(
         service = service_name,
         version = version,

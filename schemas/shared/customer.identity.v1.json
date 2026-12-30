@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "customer.identity.v1",
+  "title": "Contract A: who a customer is",
+  "description": "PyCustomerHub makes global_customer_id. An email address or phone number is never an id.",
+  "type": "object",
+  "required": [
+    "contract",
+    "version",
+    "tenant_id",
+    "global_customer_id",
+    "source_system",
+    "external_references"
+  ],
+  "properties": {
+    "contract": {
+      "const": "customer.identity"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "global_customer_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "source_system": {
+      "const": "pycustomerhub"
+    },
+    "external_references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "system",
+          "record_id"
+        ],
+        "properties": {
+          "system": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        }
+      }
+    },
+    "merged_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255
+      }
+    }
+  }
+}

@@ -2,15 +2,15 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyreverseetl_core::adapters::AuthMethod as AdapterAuth;
 use pyreverseetl_core::connectors::{
-    MySQLConfig, ObjectStorageConfig, PostgreSQLConfig, TableFormat, WebConfig,
+    ApiConfig, MySQLConfig, ObjectStorageConfig, PostgreSQLConfig, TableFormat, WebConfig,
 };
 use pyreverseetl_core::destination::DestinationType;
 use pyreverseetl_core::entity::EntityType;
 use pyreverseetl_core::governance::{ComplianceRule, RuleAction, RuleType};
 use pyreverseetl_core::workflow::SourceType;
 use pyreverseetl_core::{
-    execute_sync, Activation, Destination, DestinationSpec, Entity, ExecuteOptions, LineageStore,
-    SourceSpec, SyncRun, Workflow,
+    execute_sync, replay_dead_letters, Activation, Destination, DestinationSpec, Entity,
+    ExecuteOptions, LineageStore, SourceSpec, SyncRun, Workflow,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -302,6 +302,36 @@ fn build_source_spec(source_type: &str, config: &Value) -> PyResult<SourceSpec> 
             Ok(SourceSpec::MySQL(cfg))
         }
         "s3" => Ok(SourceSpec::S3(build_object_storage_config(config)?)),
+        "api" => {
+            let token = match config.get("auth") {
+                None => None,
+                Some(auth) => match get_str(auth, "type")? {
+                    "bearer" => Some(get_str(auth, "token")?.to_string()),
+                    "none" => None,
+                    other => {
+                        return Err(py_err(format!(
+                            "an api source takes auth type bearer or none, not '{other}'"
+                        )))
+                    }
+                },
+            };
+            let mut cfg = ApiConfig::new(get_str(config, "url")?, token).map_err(py_err)?;
+            if let Some(field) = get_str_opt(config, "id_field") {
+                cfg.id_field = field.to_string();
+            }
+            for (name, value) in config
+                .get("extra_headers")
+                .and_then(|v| v.as_object())
+                .into_iter()
+                .flatten()
+            {
+                let value = value.as_str().ok_or_else(|| {
+                    py_err(format!("extra_headers value for '{name}' must be a string"))
+                })?;
+                cfg.extra_headers.push((name.clone(), value.to_string()));
+            }
+            Ok(SourceSpec::Api(cfg))
+        }
         "web" => {
             let mut cfg = WebConfig {
                 seed_url: get_str(config, "seed_url")?.to_string(),
@@ -322,7 +352,7 @@ fn build_source_spec(source_type: &str, config: &Value) -> PyResult<SourceSpec> 
             Ok(SourceSpec::Web(cfg))
         }
         other => Err(py_err(format!(
-            "unsupported source_type '{other}' (supported: postgres, mysql, s3, web)"
+            "unsupported source_type '{other}' (supported: postgres, mysql, s3, web, api)"
         ))),
     }
 }
@@ -582,6 +612,7 @@ pub struct PySyncResult {
 #[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (source_type, source_config, destination_type, destination_config, limit=None, compliance_rules=None, dry_run=false, schema_store_path=None, idempotency_store_path=None, dlq_store_path=None, consent_policy=None, erasure_policy=None, restriction_policy=None))]
 pub fn run_sync(
+    py: Python<'_>,
     source_type: &str,
     source_config: &str,
     destination_type: &str,
@@ -637,8 +668,10 @@ pub fn run_sync(
     };
 
     let runtime = tokio::runtime::Runtime::new().map_err(py_err)?;
-    let result = runtime
-        .block_on(execute_sync(source, destination, options, lineage_store()))
+    // Other Python threads go on meanwhile: a slow destination must not stop
+    // everything else this process does.
+    let result = py
+        .detach(|| runtime.block_on(execute_sync(source, destination, options, lineage_store())))
         .map_err(py_err)?;
 
     Ok(PySyncResult {
@@ -661,6 +694,45 @@ pub fn run_sync(
         dry_run: result.dry_run,
         dry_run_preview: result.dry_run_preview,
     })
+}
+
+/// Sends a destination's dead letters once more. Returns the counts as JSON.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+#[pyo3(signature = (destination_type, destination_config, dlq_store_path, idempotency_store_path=None, limit=None, erasure_policy=None, restriction_policy=None))]
+pub fn replay(
+    py: Python<'_>,
+    destination_type: &str,
+    destination_config: &str,
+    dlq_store_path: &str,
+    idempotency_store_path: Option<&str>,
+    limit: Option<u64>,
+    erasure_policy: Option<&str>,
+    restriction_policy: Option<&str>,
+) -> PyResult<String> {
+    use pyreverseetl_core::erasure::ErasurePolicy;
+    let erasure = erasure_policy
+        .map(|raw| ErasurePolicy::from_json(&parse_json(raw)?).map_err(PyValueError::new_err))
+        .transpose()?;
+    let restriction = restriction_policy
+        .map(|raw| {
+            ErasurePolicy::restriction_from_json(&parse_json(raw)?).map_err(PyValueError::new_err)
+        })
+        .transpose()?;
+    let destination = build_destination_spec(destination_type, &parse_json(destination_config)?)?;
+    let options = ExecuteOptions {
+        limit,
+        dlq_store_path: Some(dlq_store_path.into()),
+        idempotency_store_path: idempotency_store_path.map(Into::into),
+        erasure,
+        restriction,
+        ..Default::default()
+    };
+    let runtime = tokio::runtime::Runtime::new().map_err(py_err)?;
+    let result = py
+        .detach(|| runtime.block_on(replay_dead_letters(destination, options)))
+        .map_err(py_err)?;
+    serde_json::to_string(&result).map_err(py_err)
 }
 
 /// Export the real lineage graph (accumulated across every `run_sync` call in
@@ -687,6 +759,7 @@ fn _core(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySyncRun>()?;
     m.add_class::<PySyncResult>()?;
     m.add_function(wrap_pyfunction!(run_sync, m)?)?;
+    m.add_function(wrap_pyfunction!(replay, m)?)?;
     m.add_function(wrap_pyfunction!(lineage_json, m)?)?;
     m.add_function(wrap_pyfunction!(lineage_dot, m)?)?;
     Ok(())

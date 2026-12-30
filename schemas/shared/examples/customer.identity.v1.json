@@ -1,0 +1,13 @@
+{
+  "contract": "customer.identity",
+  "version": "1.0",
+  "tenant_id": "6f1c1c1e-0000-4000-8000-000000000001",
+  "global_customer_id": "0b0f3b0e-0000-4000-8000-000000000010",
+  "source_system": "pycustomerhub",
+  "external_references": [
+    {
+      "system": "squid-crm",
+      "record_id": "30001"
+    }
+  ]
+}

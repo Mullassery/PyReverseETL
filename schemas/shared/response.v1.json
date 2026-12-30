@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "response.v1",
+  "title": "Every answer under /api/v1/",
+  "type": "object",
+  "required": [
+    "success",
+    "data",
+    "meta",
+    "error"
+  ],
+  "properties": {
+    "success": {
+      "type": "boolean"
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "tenant_id",
+        "api_version"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "tenant_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255
+        },
+        "api_version": {
+          "const": "v1"
+        }
+      }
+    },
+    "error": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "RESOURCE_NOT_FOUND",
+            "TENANT_ACCESS_DENIED",
+            "AUTHENTICATION_REQUIRED",
+            "PERMISSION_DENIED",
+            "VALIDATION_FAILED",
+            "IDEMPOTENCY_CONFLICT",
+            "CONFLICT",
+            "RATE_LIMIT_EXCEEDED",
+            "DEPENDENCY_UNAVAILABLE",
+            "INTERNAL_ERROR"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {}
+      }
+    }
+  }
+}

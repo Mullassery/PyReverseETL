@@ -163,12 +163,12 @@ docker-compose up -d
 ```
 
 ### Step 2: Configure PyReverseETL
-```python
-from pyreverseetl_core import init_otel
-
-# Initialize with OpenTelemetry
-init_otel("my_sync", "v2.0.1")
+```bash
+pip install "pyreverseetl[otel]"
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 ```
+
+See [OBSERVABILITY.md](OBSERVABILITY.md) for what is sent. Metrics are not.
 
 ### Step 3: View Data
 - **Metrics:** http://localhost:9090

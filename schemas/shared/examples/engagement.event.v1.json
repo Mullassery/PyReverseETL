@@ -1,0 +1,17 @@
+{
+  "event_id": "m1:delivered",
+  "event_type": "engagement.message.delivered",
+  "event_version": "1.0",
+  "tenant_id": "6f1c1c1e-0000-4000-8000-000000000001",
+  "source": "pyoutreach",
+  "customer_id": "0b0f3b0e-0000-4000-8000-000000000010",
+  "journey_id": "j",
+  "conversation_id": null,
+  "message_id": "m1",
+  "channel": "whatsapp",
+  "occurred_at": "2026-12-30T10:05:00Z",
+  "correlation_id": null,
+  "data": {
+    "campaign": "Spring sale"
+  }
+}

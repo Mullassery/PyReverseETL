@@ -98,6 +98,18 @@ impl BuiltInConnectors {
                     .collect(),
                 required_params: ["seed_url"].iter().map(|s| s.to_string()).collect(),
             },
+            ConnectorDescriptor {
+                id: "api".to_string(),
+                name: "JSON feed (HTTP)".to_string(),
+                description: "Read another application's data through its API, going on where the last run stopped"
+                    .to_string(),
+                connector_type: "source".to_string(),
+                capabilities: ["read", "incremental"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+                required_params: ["url"].iter().map(|s| s.to_string()).collect(),
+            },
         ]
     }
 
