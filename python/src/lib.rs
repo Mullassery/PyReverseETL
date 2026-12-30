@@ -484,6 +484,9 @@ fn lineage_store() -> &'static LineageStore {
 pub struct PySyncResult {
     #[pyo3(get)]
     pub run_id: String,
+    /// The cursor to pass as `incremental_after` next run (incremental only).
+    #[pyo3(get)]
+    pub incremental_cursor: Option<String>,
     #[pyo3(get)]
     pub rows_read: u64,
     #[pyo3(get)]
@@ -580,7 +583,8 @@ pub struct PySyncResult {
 /// dead-lettered -- see `PySyncResult.rows_suppressed_restriction`.
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(signature = (source_type, source_config, destination_type, destination_config, limit=None, compliance_rules=None, dry_run=false, schema_store_path=None, idempotency_store_path=None, dlq_store_path=None, consent_policy=None, erasure_policy=None, restriction_policy=None))]
+#[pyo3(signature = (source_type, source_config, destination_type, destination_config, limit=None, compliance_rules=None, dry_run=false, schema_store_path=None, idempotency_store_path=None, dlq_store_path=None, consent_policy=None, erasure_policy=None, restriction_policy=None, incremental=false, incremental_after=None))]
+#[allow(clippy::too_many_arguments)]
 pub fn run_sync(
     source_type: &str,
     source_config: &str,
@@ -595,6 +599,8 @@ pub fn run_sync(
     consent_policy: Option<&str>,
     erasure_policy: Option<&str>,
     restriction_policy: Option<&str>,
+    incremental: bool,
+    incremental_after: Option<String>,
 ) -> PyResult<PySyncResult> {
     let restriction = match restriction_policy {
         Some(raw) => Some(
@@ -634,6 +640,9 @@ pub fn run_sync(
         consent,
         erasure,
         restriction,
+        incremental: incremental.then_some(pyreverseetl_core::executor::IncrementalRead {
+            after: incremental_after,
+        }),
     };
 
     let runtime = tokio::runtime::Runtime::new().map_err(py_err)?;
@@ -660,6 +669,7 @@ pub fn run_sync(
         rows_suppressed_restriction: result.rows_suppressed_restriction,
         dry_run: result.dry_run,
         dry_run_preview: result.dry_run_preview,
+        incremental_cursor: result.incremental_cursor,
     })
 }
 

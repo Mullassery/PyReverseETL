@@ -120,6 +120,18 @@ pub struct ExecuteOptions {
     /// (Art. 18) or objection (Art. 21) covering this export are left out.
     /// Unlike erasure, their dead-letter rows are kept. `None` disables it.
     pub restriction: Option<crate::erasure::ErasurePolicy>,
+    /// When set, the source is read incrementally on its configured
+    /// `incremental_column` (Postgres and MySQL sources only): rows after
+    /// `after`, or every row on the first run. The highest value read comes
+    /// back as `ExecutionResult::incremental_cursor`, for the next run.
+    pub incremental: Option<IncrementalRead>,
+}
+
+/// See [`ExecuteOptions::incremental`].
+#[derive(Debug, Clone, Default)]
+pub struct IncrementalRead {
+    /// The cursor the previous run returned; `None` on the first run.
+    pub after: Option<String>,
 }
 
 /// The real result of a sync: actual counts, actual timestamps -- never
@@ -174,6 +186,10 @@ pub struct ExecutionResult {
     /// (see `ExecuteOptions::restriction`). Never dead-lettered.
     pub rows_suppressed_restriction: u64,
     pub compliance_violations: Vec<String>,
+    /// Only set for an incremental read: the highest `incremental_column`
+    /// value read this run (the previous cursor when nothing new was read).
+    /// Store it and pass it as `IncrementalRead::after` next time.
+    pub incremental_cursor: Option<String>,
     pub started_at: chrono::DateTime<Utc>,
     pub completed_at: chrono::DateTime<Utc>,
     pub duration_ms: i64,
@@ -186,8 +202,130 @@ pub async fn execute_sync(
     options: ExecuteOptions,
     lineage: &LineageStore,
 ) -> crate::Result<ExecutionResult> {
-    let (records, source_node) = read_from_source(&source, options.limit).await?;
-    execute_with_records(records, source_node, destination, options, lineage).await
+    let (records, source_node, cursor) = match &options.incremental {
+        Some(inc) => {
+            read_incremental_from_source(&source, inc.after.as_deref(), options.limit).await?
+        }
+        None => {
+            let (records, node) = read_from_source(&source, options.limit).await?;
+            (records, node, None)
+        }
+    };
+    let mut result =
+        execute_with_records(records, source_node, destination, options, lineage).await?;
+    result.incremental_cursor = cursor;
+    Ok(result)
+}
+
+/// Incremental read (see [`ExecuteOptions::incremental`]). Returns the
+/// records, the lineage node and the new cursor.
+async fn read_incremental_from_source(
+    source: &SourceSpec,
+    after: Option<&str>,
+    limit: Option<u64>,
+) -> crate::Result<(Vec<ConnRecord>, LineageNode, Option<String>)> {
+    let (column, mut records, node) = match source {
+        SourceSpec::Postgres(cfg) => {
+            let column = incremental_column(cfg.incremental_column.as_ref())?;
+            let connector = PostgreSQLConnector::new(cfg.clone());
+            let mut records = match after {
+                Some(a) => SourceConnector::read_incremental(&connector, a).await?,
+                None => SourceConnector::read_all(&connector).await?,
+            };
+            if after.is_none() {
+                records.sort_by(|a, b| cursor_cmp(&a.data[&column], &b.data[&column]));
+            }
+            let node = database_source_node(source);
+            (column, records, node)
+        }
+        SourceSpec::MySQL(cfg) => {
+            let column = incremental_column(cfg.incremental_column.as_ref())?;
+            let connector = MySQLConnector::new(cfg.clone());
+            let mut records = match after {
+                Some(a) => SourceConnector::read_incremental(&connector, a).await?,
+                None => SourceConnector::read_all(&connector).await?,
+            };
+            if after.is_none() {
+                records.sort_by(|a, b| cursor_cmp(&a.data[&column], &b.data[&column]));
+            }
+            let node = database_source_node(source);
+            (column, records, node)
+        }
+        SourceSpec::S3(_) | SourceSpec::Web(_) => {
+            return Err(crate::Error::ConfigError(
+                "incremental sync needs a postgres or mysql source with incremental_column set"
+                    .to_string(),
+            ))
+        }
+    };
+    // Rows come in cursor order, so a limit keeps the earliest and the
+    // cursor stops at the last row kept: the rest are read next run.
+    if let Some(l) = limit {
+        records.truncate(l as usize);
+    }
+    let cursor = records
+        .iter()
+        .rev()
+        .find_map(|r| cursor_text(&r.data[&column]))
+        .or_else(|| after.map(str::to_owned));
+    Ok((records, node, cursor))
+}
+
+/// The lineage node for a Postgres or MySQL source, as `read_from_source`
+/// builds it.
+fn database_source_node(source: &SourceSpec) -> LineageNode {
+    match source {
+        SourceSpec::Postgres(cfg) => LineageNode::new(
+            format!("postgres:{}:{}/{}", cfg.host, cfg.database, cfg.table),
+            LineageNodeKind::Source,
+            "postgres",
+            format!("{}.{}", cfg.database, cfg.table),
+        ),
+        SourceSpec::MySQL(cfg) => LineageNode::new(
+            format!("mysql:{}:{}/{}", cfg.host, cfg.database, cfg.table),
+            LineageNodeKind::Source,
+            "mysql",
+            format!("{}.{}", cfg.database, cfg.table),
+        ),
+        SourceSpec::S3(_) | SourceSpec::Web(_) => unreachable!("only called for database sources"),
+    }
+}
+
+fn incremental_column(column: Option<&String>) -> crate::Result<String> {
+    column.cloned().ok_or_else(|| {
+        crate::Error::ConfigError(
+            "incremental sync needs incremental_column in the source config".to_string(),
+        )
+    })
+}
+
+/// A cursor value as text, the form `read_incremental` takes back.
+fn cursor_text(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::Null => None,
+        serde_json::Value::String(s) => Some(s.clone()),
+        other => Some(other.to_string()),
+    }
+}
+
+/// Order of cursor values on a first (full) read: nulls first, numbers by
+/// value, text by its bytes.
+fn cursor_cmp(a: &serde_json::Value, b: &serde_json::Value) -> std::cmp::Ordering {
+    use serde_json::Value;
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Value::Null, Value::Null) => Ordering::Equal,
+        (Value::Null, _) => Ordering::Less,
+        (_, Value::Null) => Ordering::Greater,
+        (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64()) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            _ => x
+                .as_f64()
+                .unwrap_or(f64::NAN)
+                .total_cmp(&y.as_f64().unwrap_or(f64::NAN)),
+        },
+        _ => cursor_text(a).cmp(&cursor_text(b)),
+    }
 }
 
 async fn execute_with_records(
@@ -398,6 +536,7 @@ async fn execute_with_records(
         rows_dead_lettered,
         schema_changes,
         compliance_violations,
+        incremental_cursor: None,
         started_at,
         completed_at,
         duration_ms: (completed_at - started_at).num_milliseconds(),
@@ -962,6 +1101,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1012,6 +1152,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1052,6 +1193,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1113,6 +1255,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1163,6 +1306,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1185,6 +1329,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1213,6 +1358,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1265,6 +1411,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1289,6 +1436,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1323,6 +1471,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1372,6 +1521,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1402,6 +1552,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1453,6 +1604,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1479,6 +1631,7 @@ mod tests {
                 consent: None,
                 erasure: None,
                 restriction: None,
+                incremental: None,
             },
             &lineage,
         )
@@ -1844,5 +1997,74 @@ mod tests {
             result.rows_dead_lettered, 0,
             "no quarantine store configured -> nothing persisted (prior behavior)"
         );
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn incremental_reads_continue_from_the_cursor() {
+        let port: u16 = std::env::var("PYREVERSEETL_TEST_PG_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(5439);
+        let table = "incremental_cursor_test";
+        let cfg = PostgreSQLConfig::new(
+            "127.0.0.1",
+            port,
+            "pyreverseetl_test",
+            "postgres",
+            "postgres",
+            table,
+        )
+        .with_incremental_column("id");
+        let pool = sqlx::PgPool::connect(&format!(
+            "postgres://postgres:postgres@127.0.0.1:{port}/pyreverseetl_test"
+        ))
+        .await
+        .expect("connect to test postgres");
+        for sql in [
+            format!("DROP TABLE IF EXISTS {table}"),
+            format!("CREATE TABLE {table} (id INT PRIMARY KEY, name TEXT)"),
+            // Inserted out of order: the first read must still sort by id.
+            format!("INSERT INTO {table} VALUES (10, 'j'), (2, 'b'), (9, 'i'), (1, 'a'), (3, 'c')"),
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let source = SourceSpec::Postgres(cfg);
+        let ids = |records: &[ConnRecord]| {
+            records
+                .iter()
+                .map(|r| r.data["id"].as_i64().unwrap())
+                .collect::<Vec<_>>()
+        };
+
+        let (first, _, cursor) = read_incremental_from_source(&source, None, Some(2))
+            .await
+            .unwrap();
+        assert_eq!(ids(&first), [1, 2]);
+        assert_eq!(cursor.as_deref(), Some("2"));
+
+        let (rest, _, cursor) = read_incremental_from_source(&source, cursor.as_deref(), None)
+            .await
+            .unwrap();
+        assert_eq!(ids(&rest), [3, 9, 10]);
+        assert_eq!(cursor.as_deref(), Some("10"));
+
+        let (none, _, cursor) = read_incremental_from_source(&source, cursor.as_deref(), None)
+            .await
+            .unwrap();
+        assert!(none.is_empty());
+        assert_eq!(
+            cursor.as_deref(),
+            Some("10"),
+            "nothing new keeps the cursor"
+        );
+
+        let web = SourceSpec::Web(Default::default());
+        assert!(read_incremental_from_source(&web, None, None)
+            .await
+            .is_err());
     }
 }

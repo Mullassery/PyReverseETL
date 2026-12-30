@@ -219,7 +219,7 @@ def test_real_sync_dead_letters_a_rejected_row(tmp_path):
         out = tmp_path / "run.paif.json"
         proc = _run(state, "execute", "act", "--dlq-store", str(tmp_path / "dlq.db"), "--paif", str(out))
         result = json.loads(proc.stdout.strip().splitlines()[-1])
-        assert result["status"] == "success", result
+        assert result["status"] == "partial_failure", result
         # the engine counts a dead-lettered row as failed too
         assert result["rows_failed"] == 1 and result["rows_dead_lettered"] == 1, result
         doc = _valid(json.loads(out.read_text()))
@@ -242,3 +242,51 @@ def test_real_sync_dead_letters_a_rejected_row(tmp_path):
     finally:
         hook.terminate()
         hook.wait(timeout=5)
+
+
+class _Result:
+    def __init__(self, written, failed, skipped=0):
+        self.rows_written, self.rows_failed = written, failed
+        self.rows_skipped_idempotent = skipped
+
+
+@pytest.mark.parametrize(
+    "written, failed, dead, skipped, status, code",
+    [
+        (3, 0, 0, 0, "success", 0),
+        (0, 0, 0, 0, "success", 0),  # nothing to send is not a failure
+        (2, 1, 1, 0, "partial_failure", 0),  # kept for replay
+        (2, 1, 0, 0, "partial_failure", 1),  # lost
+        (0, 1, 1, 9, "partial_failure", 0),  # the rest arrived in an earlier run
+        (0, 3, 0, 0, "failed", 1),
+        (0, 3, 3, 0, "failed", 1),  # kept, but nothing arrived
+    ],
+)
+def test_status_and_exit_code_follow_refused_rows(written, failed, dead, skipped, status, code):
+    from pyreverseetl.cli import _delivery_exit_code, _run_status
+
+    assert _run_status(_Result(written, failed, skipped)) == status
+    result = {
+        "status": status,
+        "rows_read": written + failed + skipped,
+        "rows_synced": written,
+        "rows_failed": failed,
+        "rows_dead_lettered": dead,
+    }
+    assert _delivery_exit_code(result) == code
+    # --paif must agree with the plain exit code.
+    obj, _ = _doc("a", result, {"destination": "webhook", "consent_policy": {}}, {"table": "t"})
+    assert paif_report.exit_code(obj, "high") == code
+
+
+def test_scheduled_job_fails_when_every_row_is_refused(tmp_path):
+    from pyreverseetl import ops
+
+    class Cli:
+        state_path = str(tmp_path / "state.json")
+
+        def execute_activation(self, *_args, **_kwargs):
+            return {"status": "failed", "message": "0 rows written to webhook, 3 refused"}
+
+    job = {"name": "sync", "run": "execute", "with": {"activation": "a"}}
+    assert ops.run_job(Cli(), job)["outcome"] == "failed"

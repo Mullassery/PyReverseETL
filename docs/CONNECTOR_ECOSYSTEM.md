@@ -25,6 +25,14 @@ PyReverseETL's connectors are designed for modern data operations:
 - **PostgreSQL** — Full support, incremental reads, schema detection
 - **MySQL** — Full support, incremental reads, schema detection
 
+An activation with `sync_mode: incremental` reads incrementally when its
+workflow's `source_config` names an `incremental_column` (Postgres or MySQL):
+the first run reads every row, and each later run only rows whose column
+value is above the cursor the last run stored. The cursor moves only when no
+row was lost (refused rows kept in the dead-letter queue count as kept).
+Without an `incremental_column`, or with another source, the run reads the
+whole source and its result carries a warning saying so.
+
 #### Files
 - **CSV** — Local or remote files, schema detection
 - **JSON** — Line-delimited or standard JSON

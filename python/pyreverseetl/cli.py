@@ -110,13 +110,30 @@ class CLIInterface:
         self.activations = data.get("activations", {})
         self.runs = data.get("runs", {})
 
-    def _save_state(self):
-        from .secure_state import save_state
+    _SECTIONS = ("workflows", "activations", "runs")
 
-        save_state(
-            self.state_path,
-            {"workflows": self.workflows, "activations": self.activations, "runs": self.runs},
-        )
+    def _save_state(self, **changed: list[str]):
+        """Write the entries this process changed, named per section, e.g.
+        ``_save_state(runs=[run_id])``. Under the state lock the file is read
+        again first, so entries another process saved meanwhile are kept;
+        saving the whole in-memory copy used to drop them. With no names,
+        every in-memory entry is written over the file's."""
+        from .secure_state import load_state, save_state, state_lock
+
+        with state_lock(self.state_path):
+            on_disk = load_state(self.state_path)
+            merged = {}
+            for section in self._SECTIONS:
+                mine = getattr(self, section)
+                keys = changed.get(section, mine.keys() if not changed else ())
+                current = dict(on_disk.get(section, {}))
+                for key in keys:
+                    current[key] = mine[key]
+                merged[section] = current
+            save_state(self.state_path, merged)
+        self.workflows = merged["workflows"]
+        self.activations = merged["activations"]
+        self.runs = merged["runs"]
 
     def create_workflow(
         self,
@@ -152,7 +169,7 @@ class CLIInterface:
             "status": "active",
             "created": True,
         }
-        self._save_state()
+        self._save_state(workflows=[workflow_id])
         return {
             "status": "success",
             "workflow_id": workflow_id,
@@ -223,7 +240,7 @@ class CLIInterface:
             self.activations[activation_id]["erasure_policy"] = erasure_policy
         if restriction_policy:
             self.activations[activation_id]["restriction_policy"] = restriction_policy
-        self._save_state()
+        self._save_state(activations=[activation_id])
         return {
             "status": "success",
             "activation_id": activation_id,
@@ -346,6 +363,25 @@ class CLIInterface:
         restriction_policy = activation.get("restriction_policy")
         restriction_policy_json = json.dumps(restriction_policy) if restriction_policy else None
 
+        # Incremental sync reads only rows past the cursor the last complete
+        # run stored. It needs a database source and an incremental column;
+        # without them the run reads everything, and says so.
+        warnings = []
+        incremental = (
+            activation.get("sync_mode") == "incremental"
+            and workflow["source"] in ("postgres", "mysql")
+            and bool(source_config.get("incremental_column"))
+        )
+        if activation.get("sync_mode") == "incremental" and not incremental:
+            warnings.append(
+                "sync_mode 'incremental' needs a postgres or mysql source with "
+                "source_config.incremental_column; this run read the whole source"
+            )
+        incremental_args = {
+            "incremental": incremental,
+            "incremental_after": activation.get("incremental_cursor") if incremental else None,
+        }
+
         if statguardian_url:
             try:
                 preview = _core.run_sync(
@@ -362,6 +398,7 @@ class CLIInterface:
                     consent_policy=consent_policy_json,
                     erasure_policy=erasure_policy_json,
                     restriction_policy=restriction_policy_json,
+                    **incremental_args,
                 )
             except Exception as exc:  # noqa: BLE001
                 return {
@@ -396,6 +433,7 @@ class CLIInterface:
                 consent_policy=consent_policy_json,
                 erasure_policy=erasure_policy_json,
                 restriction_policy=restriction_policy_json,
+                **incremental_args,
             )
         except Exception as e:  # noqa: BLE001 - surface real engine errors verbatim
             return {
@@ -427,13 +465,21 @@ class CLIInterface:
                     f"Dry run: {len(result.dry_run_preview)} row(s) would be written to "
                     f"{activation['destination']} (nothing was actually sent)"
                 ),
+                "warnings": warnings,
             }
 
         run_id = result.run_id
+        status = _run_status(result)
+        message = f"Activation executed: {result.rows_written} rows written to {activation['destination']}"
+        if result.rows_failed:
+            message += (
+                f", {result.rows_failed} refused "
+                f"({result.rows_dead_lettered} kept in the dead-letter queue)"
+            )
         self.runs[run_id] = {
             "run_id": run_id,
             "activation_id": activation_id,
-            "status": "success" if result.rows_failed == 0 else "partial_failure",
+            "status": status,
             "rows_synced": result.rows_written,
             "rows_read": result.rows_read,
             "rows_failed": result.rows_failed,
@@ -451,10 +497,23 @@ class CLIInterface:
             "completed_at": result.completed_at,
             "duration_ms": result.duration_ms,
         }
-        self._save_state()
+        # Move the cursor only when no row was lost, so lost rows are read
+        # again next run (rows kept in the dead-letter queue are not lost).
+        changed_activations = []
+        delivered = _delivery_exit_code(
+            {
+                "status": status,
+                "rows_failed": result.rows_failed,
+                "rows_dead_lettered": result.rows_dead_lettered,
+            }
+        ) == 0
+        if incremental and delivered and result.incremental_cursor is not None:
+            activation["incremental_cursor"] = result.incremental_cursor
+            changed_activations.append(activation_id)
+        self._save_state(runs=[run_id], activations=changed_activations)
 
         return {
-            "status": "success",
+            "status": status,
             "run_id": run_id,
             "activation_id": activation_id,
             "rows_synced": result.rows_written,
@@ -470,7 +529,9 @@ class CLIInterface:
             "compliance_violations": result.compliance_violations,
             "schema_changes": result.schema_changes,
             "duration_ms": result.duration_ms,
-            "message": f"Activation executed: {result.rows_written} rows written to {activation['destination']}",
+            "message": message,
+            "incremental_cursor": activation.get("incremental_cursor") if incremental else None,
+            "warnings": warnings,
         }
 
     def get_run_status(self, run_id: str) -> dict:
@@ -840,7 +901,7 @@ def _activation_exit_code(cli, activation_id: str, result: dict) -> int:
         print(json.dumps({"error": f"--fail-on must be one of {', '.join(_paif.SEVERITIES)}, never"}))
         return 2
     if paif_path is None and "--fail-on" not in sys.argv:
-        return 0 if result.get("status") == "success" else 1
+        return _delivery_exit_code(result)
     activation = cli.activations.get(activation_id)
     workflow = cli.workflows.get((activation or {}).get("workflow_id"))
     doc = paif_report.new_document(sys.argv[1:], activation_id)
@@ -848,6 +909,25 @@ def _activation_exit_code(cli, activation_id: str, result: dict) -> int:
     if paif_path is not None:
         doc.write(paif_path)
     return paif_report.exit_code(doc, fail_on)
+
+
+def _run_status(result) -> str:
+    """``success``, ``partial_failure``, or ``failed`` when rows were refused
+    and none was delivered by this run or an earlier one."""
+    if not result.rows_failed:
+        return "success"
+    if result.rows_written or result.rows_skipped_idempotent:
+        return "partial_failure"
+    return "failed"
+
+
+def _delivery_exit_code(result: dict) -> int:
+    """0 when every row was delivered, or the refused ones were all kept in the
+    dead-letter queue for replay. 1 when rows were lost or nothing arrived."""
+    status = result.get("status")
+    if status == "partial_failure":
+        return int(result["rows_failed"] > result["rows_dead_lettered"])
+    return 0 if status == "success" else 1
 
 
 def _parse_config_arg(argv, flag: str):

@@ -21,6 +21,7 @@ pub mod rate_limiting;
 pub mod registry;
 pub mod saas;
 pub mod source;
+mod sql_value;
 pub mod web;
 
 pub use config::{ConnectionPool, ConnectorConfig, ConnectorType};
