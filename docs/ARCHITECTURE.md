@@ -18,7 +18,7 @@ PyReverseETL is **exclusively responsible** for:
 - **Audience Synchronization** — Audience membership propagation
 - **Event Activation** — Trigger-based business event routing
 - **Destination State Management** — Track sync status per destination
-- **Activation Observability** — OpenTelemetry events for all syncs
+- **Activation Observability** — OpenTelemetry logs and traces of every sync, if turned on ([how](OBSERVABILITY.md))
 - **Activation Analytics** — Which activations drive value
 - **Activation Lineage** — Which systems received which data
 

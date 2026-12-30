@@ -1,0 +1,13 @@
+{
+  "event_id": "audience:1",
+  "event_type": "customer.audience.entered",
+  "event_version": "1.0",
+  "tenant_id": "6f1c1c1e-0000-4000-8000-000000000001",
+  "source": "pycustomerhub",
+  "customer_id": "0b0f3b0e-0000-4000-8000-000000000010",
+  "occurred_at": "2026-12-30T10:00:00Z",
+  "correlation_id": null,
+  "data": {
+    "audience_id": "5d0f3b0e-0000-4000-8000-000000000020"
+  }
+}

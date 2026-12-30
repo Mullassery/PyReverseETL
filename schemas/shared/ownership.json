@@ -1,0 +1,162 @@
+{
+  "description": "Who owns what. See docs/adr in PyReverseETL. check.py enforces it.",
+  "products": {
+    "squid-crm": {
+      "name": "Squid-CRM",
+      "api": "/api/v1/crm",
+      "packages": [
+        "squid_crm",
+        "squid-crm"
+      ],
+      "event_prefix": [
+        "crm."
+      ],
+      "owns": [
+        "contacts",
+        "companies",
+        "leads",
+        "opportunities",
+        "sales_pipeline",
+        "activities",
+        "tasks",
+        "crm_audiences",
+        "sales_assignments"
+      ],
+      "forbidden_tables": [
+        "identity_graph.*",
+        "identity_edges",
+        "journeys",
+        "journey_.*",
+        "outbox_messages",
+        "whatsapp_.*",
+        "customer_events"
+      ]
+    },
+    "pycustomerhub": {
+      "name": "PyCustomerHub",
+      "api": "/api/v1/customers",
+      "packages": [
+        "pycustomerhub"
+      ],
+      "event_prefix": [
+        "customer."
+      ],
+      "owns": [
+        "identity",
+        "identity_graph",
+        "profiles",
+        "profile_attributes",
+        "customer_events",
+        "segments",
+        "audiences",
+        "audience_memberships",
+        "profile_enrichment",
+        "advertising_attribution"
+      ],
+      "forbidden_tables": [
+        "opportunit.*",
+        "pipelines?",
+        "whatsapp_.*",
+        "conversations",
+        "conversation_messages",
+        "outbox_messages"
+      ]
+    },
+    "pyoutreach": {
+      "name": "PyOutreach",
+      "api": "/api/v1/engagement",
+      "packages": [
+        "pyoutreach"
+      ],
+      "event_prefix": [
+        "engagement.",
+        "journey."
+      ],
+      "owns": [
+        "campaigns",
+        "journeys",
+        "decision_engine",
+        "triggers",
+        "schedules",
+        "templates",
+        "personalization",
+        "channel_adapters",
+        "whatsapp_accounts",
+        "conversations",
+        "messages",
+        "message_delivery",
+        "agent_runtime",
+        "agent_tools"
+      ],
+      "forbidden_tables": [
+        "identity_graph.*",
+        "identity_edges",
+        "opportunit.*",
+        "pipelines?",
+        "audience_definitions",
+        "dead_letters"
+      ]
+    },
+    "pyreverseetl": {
+      "name": "PyReverseETL",
+      "api": "/api/v1/transport",
+      "packages": [
+        "pyreverseetl",
+        "pyreverseetl-core"
+      ],
+      "event_prefix": [
+        "transport."
+      ],
+      "owns": [
+        "connectors",
+        "webhooks",
+        "event_transport",
+        "delivery_attempts",
+        "retry_policies",
+        "dead_letter_queue",
+        "replay",
+        "checkpoints",
+        "reconciliation",
+        "sync_jobs",
+        "execution_logs",
+        "lineage"
+      ],
+      "forbidden_tables": [
+        "profiles",
+        "audiences",
+        "journeys",
+        "campaigns",
+        "opportunit.*",
+        "consent.*"
+      ]
+    }
+  },
+  "elsewhere": {
+    "consent": [
+      "PyConsent",
+      "PyDSR",
+      "PyPrivacyCore"
+    ],
+    "schema_and_data_quality": [
+      "StatGuardian"
+    ]
+  },
+  "private_tables": {
+    "pycustomerhub": [
+      "audience_membership_events",
+      "audience_memberships",
+      "pyoutreach_audience_changes",
+      "identity_links"
+    ],
+    "pyoutreach": [
+      "crm_messages",
+      "crm_messages_for_crm",
+      "outbox_messages",
+      "conversation_messages",
+      "analytics_events"
+    ],
+    "squid-crm": [
+      "crm$activity"
+    ]
+  }
+}

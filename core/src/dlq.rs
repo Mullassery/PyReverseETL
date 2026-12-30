@@ -123,6 +123,52 @@ impl DeadLetterQueue {
         Ok(out)
     }
 
+    /// The oldest rows a destination refused, with their ids. Rows held back
+    /// for consent are left out: they were never meant to arrive.
+    pub fn to_replay(
+        &self,
+        destination_key: &str,
+        limit: u64,
+    ) -> crate::Result<Vec<(i64, DeadLetter)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, run_id, destination_key, record_id, reason, payload, failed_at
+             FROM dead_letters WHERE destination_key = ?1 AND reason NOT LIKE 'consent:%'
+             ORDER BY id ASC LIMIT ?2",
+        )?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = stmt.query_map(params![destination_key, limit], |row| {
+            Ok((
+                row.get(0)?,
+                DeadLetter {
+                    run_id: row.get(1)?,
+                    destination_key: row.get(2)?,
+                    record_id: row.get(3)?,
+                    reason: row.get(4)?,
+                    payload: row.get(5)?,
+                    failed_at: row.get(6)?,
+                },
+            ))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn remove(&self, id: i64) -> crate::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM dead_letters WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    /// It was refused again: say why this time.
+    pub fn refused_again(&self, id: i64, reason: &str) -> crate::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE dead_letters SET reason = ?2, failed_at = ?3 WHERE id = ?1",
+            params![id, reason, chrono::Utc::now().to_rfc3339()],
+        )?;
+        Ok(())
+    }
+
     /// Delete every quarantined row whose payload matches `erased`. Used to
     /// purge people who have since been erased, so an old quarantine cannot
     /// bring them back. Returns how many rows were deleted.

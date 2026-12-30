@@ -154,7 +154,17 @@ impl SquidCrmAdapter {
             .build()
             .map_err(|error| AdapterError::ConnectionError(error.to_string()))?;
 
-        let headers = build_headers(&auth)?;
+        let mut headers = build_headers(&auth)?;
+        if let Some(extra) = config.get("extra_headers").and_then(|v| v.as_object()) {
+            for (name, value) in extra {
+                let value = value.as_str().ok_or_else(|| {
+                    AdapterError::InvalidConfiguration(format!(
+                        "extra_headers value for '{name}' must be a string"
+                    ))
+                })?;
+                headers.insert(name.clone(), value.to_string());
+            }
+        }
         let idempotency_key_prefix = config
             .get("idempotency_key_prefix")
             .and_then(Value::as_str)
@@ -453,7 +463,20 @@ fn person_payload(entity: &Entity) -> Result<Value, AdapterError> {
     )
     .or_else(|| nested_string_for(entity, "phones", "primaryPhoneNumber"))
     {
-        payload.insert("phones".into(), json!({"primaryPhoneNumber": phone}));
+        let mut phones = Map::new();
+        phones.insert("primaryPhoneNumber".into(), json!(phone));
+        // Without its calling code, WhatsApp cannot use a national number.
+        for (ours, theirs) in [
+            ("phone_calling_code", "primaryPhoneCallingCode"),
+            ("phone_country_code", "primaryPhoneCountryCode"),
+        ] {
+            if let Some(value) = string_for(entity, &[ours, theirs, &format!("phones.{theirs}")])
+                .or_else(|| nested_string_for(entity, "phones", theirs))
+            {
+                phones.insert(theirs.into(), json!(value));
+            }
+        }
+        payload.insert("phones".into(), Value::Object(phones));
     }
     if let Some(company_id) = string_for(entity, &["company_id", "companyId"]) {
         payload.insert("companyId".into(), json!(company_id));
@@ -717,6 +740,33 @@ mod tests {
         assert_eq!(
             requests[0].headers["idempotency-key"],
             requests[1].headers["idempotency-key"]
+        );
+    }
+
+    #[test]
+    fn a_phone_number_keeps_its_calling_code() {
+        for entity in [
+            person()
+                .add_attribute("phone", json!("0170 1234567"))
+                .add_attribute("phone_calling_code", json!("+49"))
+                .add_attribute("phone_country_code", json!("DE")),
+            person().add_attribute(
+                "phones",
+                json!({"primaryPhoneNumber": "0170 1234567", "primaryPhoneCallingCode": "+49",
+                    "primaryPhoneCountryCode": "DE"}),
+            ),
+        ] {
+            let phones = &person_payload(&entity).unwrap()["phones"];
+            assert_eq!(
+                phones,
+                &json!({"primaryPhoneNumber": "0170 1234567", "primaryPhoneCallingCode": "+49",
+                    "primaryPhoneCountryCode": "DE"})
+            );
+        }
+        let bare = person().add_attribute("phone", json!("+49170"));
+        assert_eq!(
+            person_payload(&bare).unwrap()["phones"],
+            json!({"primaryPhoneNumber": "+49170"})
         );
     }
 

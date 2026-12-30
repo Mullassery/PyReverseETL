@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "feed.v1",
+  "title": "A feed of events",
+  "description": "GET <feed>?limit=&after=<cursor>. The cursor means nothing to the reader, who only gives it back. An event may come twice, and is never left out.",
+  "type": "object",
+  "required": [
+    "items",
+    "cursor",
+    "more"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "more": {
+      "type": "boolean"
+    }
+  }
+}

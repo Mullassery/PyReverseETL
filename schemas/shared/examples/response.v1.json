@@ -1,0 +1,13 @@
+{
+  "success": false,
+  "data": null,
+  "meta": {
+    "request_id": "r1",
+    "tenant_id": "6f1c1c1e-0000-4000-8000-000000000001",
+    "api_version": "v1"
+  },
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "name is missing"
+  }
+}

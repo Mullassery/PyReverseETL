@@ -89,6 +89,7 @@ offered as an option and not silently faked.
 | MySQL | source + destination | Real, via `sqlx`. Same capabilities as Postgres. Verified with a real MySQL container. |
 | S3 / S3-compatible object storage (MinIO, etc.) | source + destination | Real, via [`aws-sdk-s3`](https://github.com/awslabs/aws-sdk-rust), with a custom-endpoint / path-style option for MinIO. JSON-lines and CSV implemented; Parquet/Avro/ORC/Iceberg/Delta return an explicit "not implemented" error rather than silently no-op'ing. Verified with a real MinIO container. |
 | Webhook | destination | Real HTTP POST/PATCH/DELETE via `reqwest`, with real auth headers (Bearer/API key/Basic), or none: omit `auth` or send `{"type": "none"}` for an internal or signature-verified endpoint. |
+| Another product's API (`api`) | source | Real, via `reqwest`. Reads a feed page by page, and goes on where the last run stopped. For PyCustomerHub, PyOutreach, or any feed in [the shared format](schemas/shared/README.md). |
 | SQLite (`python/pyreverseetl/connectors.py`) | source + destination | Real local reads/writes via stdlib `sqlite3`, exposed through the Python connector-plugin path (`run_with_connector`), **not** the Rust `run_sync` engine. |
 | DuckDB (`python/pyreverseetl/connectors.py`) | source + destination | Optional real local reads/writes via `duckdb`, including append/replace/upsert, tested against temporary database files. Python plugin path only; install with `PyReverseETL[duckdb]`. |
 | Postgres (`python/pyreverseetl/connectors.py`) | source + destination | Optional `psycopg` skeleton for a local server, including read/append/replace/upsert. Python plugin path only; not live-warehouse support. Install with `PyReverseETL[postgres]`. |
@@ -124,14 +125,18 @@ file-and-line-referenced list of what's tested vs. untested vs. broken vs. not b
 | PostgreSQL to webhook | **Well** | A real database, also as part of the route from PyCustomerHub to PyOutreach | About 400 rows a second, one request per row; larger loads |
 | Skipping rows already sent, retries, dead letters | **Well** | Repeated runs, outages and a lost record of what was sent | A run where nothing arrived still says success and exits 0; do not rely on the exit code yet |
 | Consent, erasure and restriction checks | **Well** | Against files written by PyDSR and PyConsent records | No known gap |
+| Another product's API as a source, and replay of dead letters | **Well** | Several pages, an outage in between, a refused token, and a full run through the command and API against a local server | A feed of more than a few pages |
+| The API under `/api/v1/transport/` | **Well** | Every route against the agreed answer format, with a wrong token, repeats and mistakes | Several server processes: repeats and limits are counted in each |
+| Errors, logs and traces over OpenTelemetry | **Partly** | A local collector; what is sent holds no email address, number or key | Datadog itself |
+| Boundaries between the four products | **Well** | `schemas/shared/check.py`, in every test run | It finds names of tables, packages and events, not intent |
 | PostgreSQL column types | **Partly** | Text, numbers and dates of common kinds | UUID, NUMERIC and arrays are read as empty |
 | MySQL and S3 | **Partly** | Tests that need Docker, and are skipped without it | Real Amazon S3 |
 | Salesforce, HubSpot, Marketo, Squid-CRM | **Partly** | Local stand-ins that check each request | Real accounts |
 | Python connectors (SQLite, DuckDB) | **Partly** | Temporary local databases | The psycopg one, unless a server is set up |
-| Reading only what changed | **No** | No test | It is not connected: every run reads the whole table |
+| Reading only what changed | **Partly** | From an API | PostgreSQL, MySQL and S3: every run reads the whole table |
 | Kafka, HDFS, Spark | **No** | No test | Not connected to a sync |
 
-Last checked: 2026-12-23.
+Last checked: 2026-12-30.
 
 ## Installation
 
@@ -379,14 +384,23 @@ exit, incrementally, with retries, a dead-letter queue and replay; PyOutreach
 decides what happens next. PyReverseETL keeps no profiles and runs no journeys.
 
 ```bash
-pyreverseetl create-workflow audiences "Audience changes" postgres pyoutreach_audience_changes \
-  --source-config '{"host": "db", "port": 5432, "database": "pch", "username": "reader", "password": "..."}'
+pyreverseetl create-workflow audiences "Audience changes" api changes \
+  --source-config '{"url": "https://hub.example/audiences/changes?tenant_id=<uuid>", "id_field": "event_id", "auth": {"type": "bearer", "token": "<PyCustomerHub key>"}}'
 pyreverseetl create-activation to_pyoutreach audiences webhook \
   --dest-config '{"url": "https://outreach.example/v1/sources/pyreverseetl/audience-changes", "auth": {"type": "bearer", "token": "<ingest key>"}}'
 pyreverseetl execute to_pyoutreach --idempotency-store sent.db --dlq-store dlq.db
+pyreverseetl replay to_pyoutreach --idempotency-store sent.db --dlq-store dlq.db
 ```
 
-Run `execute` on a schedule. Add `?seed=true` to the URL for the first load of
+Run both on a schedule. `execute` reads PyCustomerHub's API from where it last stopped (kept in
+the idempotency store), and `replay` sends what PyOutreach refused or missed once more. The place
+moves on only when every change arrived or is in the dead-letter queue. PyOutreach's own
+`/v1/message-outcomes` goes back to PyCustomerHub and Squid-CRM the same way.
+
+No product reads another's database: see [the boundaries](docs/adr/0002-boundaries-between-the-four-products.md)
+and [the contracts](schemas/shared/README.md).
+
+Add `?seed=true` to the URL for the first load of
 an existing audience. PyOutreach's
 [`docs/INTEGRATIONS.md`](https://github.com/Mullassery/PyOutreach/blob/main/docs/INTEGRATIONS.md#pyreverseetl)
 has the row format.
@@ -675,6 +689,7 @@ gate, not a full-table scan.
 - [docs/internal/ROADMAP_HONEST.md](docs/internal/ROADMAP_HONEST.md) — what's tested vs. untested vs. broken vs. not
   built, plus known technical debt.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — narrative roadmap.
+- [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) — errors, logs and traces in Datadog or another tool.
 - [CHANGELOG.md](CHANGELOG.md) — release history.
 - [COMPLIANCE_CHECKLIST.md](COMPLIANCE_CHECKLIST.md) — compliance posture.
 - [SECURITY.md](SECURITY.md) — how to report a vulnerability.

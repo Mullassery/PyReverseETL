@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import telemetry
 from .cli import CLIInterface
+from .transport import blueprint, without_secrets
 
 
 class PyReverseETLServer:
@@ -116,7 +118,9 @@ def create_flask_app(server: PyReverseETLServer | None = None):
         )
 
     app = Flask(__name__)
+    telemetry.watch_requests(app)
     srv = server or PyReverseETLServer()
+    app.register_blueprint(blueprint(srv._cli))
 
     @app.route("/health", methods=["GET"])
     def health():
@@ -126,7 +130,7 @@ def create_flask_app(server: PyReverseETLServer | None = None):
     @app.route("/workflows", methods=["GET"])
     def list_workflows():
         """List workflows."""
-        return jsonify(srv.list_workflows())
+        return jsonify(without_secrets(srv.list_workflows()))
 
     @app.route("/workflows", methods=["POST"])
     def create_workflow():
@@ -146,7 +150,7 @@ def create_flask_app(server: PyReverseETLServer | None = None):
     @app.route("/activations", methods=["GET"])
     def list_activations():
         """List activations."""
-        return jsonify(srv.list_activations())
+        return jsonify(without_secrets(srv.list_activations()))
 
     @app.route("/activations", methods=["POST"])
     def create_activation():

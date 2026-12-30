@@ -1,3 +1,4 @@
+pub mod api;
 pub mod config;
 pub mod connectors_db;
 pub mod database_advanced;
@@ -23,6 +24,7 @@ pub mod saas;
 pub mod source;
 pub mod web;
 
+pub use api::ApiConfig;
 pub use config::{ConnectionPool, ConnectorConfig, ConnectorType};
 pub use connectors_db::{
     ConnectorCategory, ConnectorInfo, ConnectorRegistry as ConnectorDb, ConnectorTypeInfo,

@@ -35,7 +35,10 @@ pub use destination::Destination;
 pub use dlq::{DeadLetter, DeadLetterQueue};
 pub use entity::Entity;
 pub use error::{Error, Result};
-pub use executor::{execute_sync, DestinationSpec, ExecuteOptions, ExecutionResult, SourceSpec};
+pub use executor::{
+    execute_sync, replay_dead_letters, DestinationSpec, ExecuteOptions, ExecutionResult,
+    ReplayResult, SourceSpec,
+};
 pub use lineage::{LineageEdge, LineageGraph, LineageNode, LineageNodeKind, LineageStore};
 pub use observability::{
     init_otel, launch_dashboard, DashboardConfig, MetricsCollector, MetricsHistory, MetricsServer,

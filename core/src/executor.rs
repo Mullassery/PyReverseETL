@@ -13,7 +13,7 @@
 
 use crate::adapters::{AdapterFactory, AuthMethod as AdapterAuth};
 use crate::connectors::{
-    DestinationConnector, MySQLConfig, MySQLConnector, ObjectStorageConfig,
+    ApiConfig, DestinationConnector, MySQLConfig, MySQLConnector, ObjectStorageConfig,
     ObjectStorageDestination, ObjectStorageSource, PostgreSQLConfig, PostgreSQLConnector,
     Record as ConnRecord, SourceConnector, WebConfig, WebSource,
 };
@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 /// Where `execute_sync` reads real records from.
 #[derive(Debug, Clone)]
 pub enum SourceSpec {
+    Api(ApiConfig),
     Postgres(PostgreSQLConfig),
     MySQL(MySQLConfig),
     S3(ObjectStorageConfig),
@@ -186,8 +187,113 @@ pub async fn execute_sync(
     options: ExecuteOptions,
     lineage: &LineageStore,
 ) -> crate::Result<ExecutionResult> {
+    if let SourceSpec::Api(config) = &source {
+        return sync_feed(config, destination, options, lineage).await;
+    }
     let (records, source_node) = read_from_source(&source, options.limit).await?;
     execute_with_records(records, source_node, destination, options, lineage).await
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ReplayResult {
+    pub tried: u64,
+    pub delivered: u64,
+    /// Arrived earlier after all, so not sent again.
+    pub had_arrived: u64,
+    /// Refused again, and still in the queue.
+    pub failed: u64,
+    /// Not sent: the person was erased (their rows are gone) or is restricted.
+    pub held_back: u64,
+}
+
+/// Sends what a destination refused once more, oldest first. What arrives
+/// leaves the queue. Rows are kept as they were to be sent, so compliance
+/// rules are not applied twice; erasure and restriction are checked again.
+pub async fn replay_dead_letters(
+    destination: DestinationSpec,
+    options: ExecuteOptions,
+) -> crate::Result<ReplayResult> {
+    let path = options
+        .dlq_store_path
+        .as_deref()
+        .ok_or_else(|| crate::Error::ConfigError("replay needs a dead-letter queue".into()))?;
+    let dlq = DeadLetterQueue::open(path)?;
+    let mut result = ReplayResult::default();
+    if let Some(policy) = &options.erasure {
+        result.held_back += dlq.purge_matching(|payload| {
+            serde_json::from_str::<serde_json::Value>(payload).is_ok_and(|v| policy.is_erased(&v))
+        })?;
+    }
+    let key = destination_schema_key(&destination);
+    for (id, letter) in dlq.to_replay(&key, options.limit.unwrap_or(10_000))? {
+        let record = ConnRecord {
+            id: letter.record_id,
+            data: serde_json::from_str(&letter.payload)?,
+            metadata: crate::connectors::RecordMetadata {
+                source: "replay".to_string(),
+                source_timestamp: None,
+                received_at: Utc::now().to_rfc3339(),
+                operation: crate::connectors::RecordOperation::Upsert,
+            },
+        };
+        let mut one = vec![record];
+        if let Some(policy) = &options.restriction {
+            one = policy.gate(one).0;
+        }
+        if one.is_empty() {
+            result.held_back += 1;
+            continue;
+        }
+        result.tried += 1;
+        let (written, _, skipped, failed, _) = write_to_destination(
+            &destination,
+            &one,
+            options.idempotency_store_path.as_deref(),
+        )
+        .await?;
+        if let Some((_, reason)) = failed.first() {
+            dlq.refused_again(id, reason)?;
+            result.failed += 1;
+        } else if written + skipped > 0 {
+            dlq.remove(id)?;
+            result.delivered += written;
+            result.had_arrived += skipped;
+        } else {
+            result.failed += 1;
+        }
+    }
+    Ok(result)
+}
+
+/// Reads a feed from where the last run stopped. The place is kept beside the
+/// record of what was sent, and moves on only when every row arrived or is in
+/// the dead-letter queue, so an outage loses nothing.
+async fn sync_feed(
+    config: &ApiConfig,
+    destination: DestinationSpec,
+    options: ExecuteOptions,
+    lineage: &LineageStore,
+) -> crate::Result<ExecutionResult> {
+    let (source_key, destination_key) = (config.name(), destination_schema_key(&destination));
+    let store = options.idempotency_store_path.clone();
+    let after = match &store {
+        Some(path) => IdempotencyLedger::open(path)?.cursor(&source_key, &destination_key)?,
+        None => None,
+    };
+    let (records, cursor) = crate::connectors::api::read_feed(config, after, options.limit).await?;
+    let node = LineageNode::new(
+        format!("api:{source_key}"),
+        LineageNodeKind::Source,
+        "api",
+        source_key.clone(),
+    );
+    let dry_run = options.dry_run;
+    let result = execute_with_records(records, node, destination, options, lineage).await?;
+    let nothing_lost = result.rows_failed <= result.rows_dead_lettered;
+    if let (Some(path), Some(cursor), true, false) = (&store, &cursor, nothing_lost, dry_run) {
+        IdempotencyLedger::open(path)?.set_cursor(&source_key, &destination_key, cursor)?;
+    }
+    Ok(result)
 }
 
 async fn execute_with_records(
@@ -567,6 +673,16 @@ async fn read_from_source(
             );
             Ok((records, node))
         }
+        SourceSpec::Api(cfg) => {
+            let (records, _) = crate::connectors::api::read_feed(cfg, None, limit).await?;
+            let node = LineageNode::new(
+                format!("api:{}", cfg.name()),
+                LineageNodeKind::Source,
+                "api",
+                cfg.name(),
+            );
+            Ok((records, node))
+        }
         SourceSpec::Web(cfg) => {
             let connector = WebSource::new(cfg.clone());
             let records = match limit {
@@ -811,7 +927,7 @@ async fn write_via_adapter(
             for record in &records {
                 if let Some(ledger) = &ledger {
                     let hash = idempotency::content_hash(&record.data);
-                    if ledger.already_synced(&destination_key, &record.id, &hash)? {
+                    if ledger.already_sent(&destination_key, &record.id, &record.data)? {
                         skipped += 1;
                         continue;
                     }
@@ -889,6 +1005,103 @@ mod tests {
                 },
             },
         ]
+    }
+
+    #[tokio::test]
+    async fn a_replay_sends_what_was_refused_and_forgets_what_arrived() {
+        let webhook = MockHttpServer::start_sequence(vec![
+            (200, "{}".into()),
+            (400, "{}".into()),
+            (200, "{}".into()),
+        ]);
+        let mut config = HashMap::new();
+        config.insert("url".to_string(), json!(webhook.base_url.clone()));
+        let destination = DestinationSpec::Webhook {
+            config,
+            auth: AdapterAuth::None,
+        };
+        let key = destination_schema_key(&destination);
+        let path = std::env::temp_dir().join(format!("replay-{}.db", uuid::Uuid::new_v4()));
+        let dlq = DeadLetterQueue::open(&path).unwrap();
+        for (id, reason) in [
+            ("a", "HTTP 503"),
+            ("b", "HTTP 503"),
+            ("c", "consent:DENY:withdrawn"),
+        ] {
+            dlq.record("run", &key, id, reason, &json!({"id": id}).to_string())
+                .unwrap();
+        }
+        dlq.record("run", "webhook:elsewhere", "d", "HTTP 503", "{}")
+            .unwrap();
+        let again = || {
+            let options = ExecuteOptions {
+                dlq_store_path: Some(path.clone()),
+                ..Default::default()
+            };
+            replay_dead_letters(destination.clone(), options)
+        };
+        let first = again().await.unwrap();
+        assert_eq!((first.tried, first.delivered, first.failed), (2, 1, 1));
+        let second = again().await.unwrap();
+        assert_eq!((second.tried, second.delivered, second.failed), (1, 1, 0));
+        assert_eq!(again().await.unwrap(), ReplayResult::default());
+        assert_eq!(dlq.count().unwrap(), 2, "consent and other destinations");
+        let bodies: Vec<String> = webhook.requests().into_iter().map(|r| r.body).collect();
+        assert_eq!(bodies.len(), 3);
+        assert!(!bodies.iter().any(|b| b.contains("\"c\"")), "{bodies:?}");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[tokio::test]
+    async fn a_feed_goes_on_where_it_stopped_and_an_outage_loses_nothing() {
+        let page = |id: &str, cursor: &str| {
+            (
+                200,
+                json!({"items": [{"id": id}], "cursor": cursor, "more": false}).to_string(),
+            )
+        };
+        let feed =
+            MockHttpServer::start_sequence(vec![page("a", "1"), page("b", "2"), page("b", "2")]);
+        let webhook = MockHttpServer::start_sequence(vec![
+            (200, "{}".into()),
+            (400, "{}".into()),
+            (200, "{}".into()),
+        ]);
+        let store = std::env::temp_dir().join(format!("feed-{}.db", uuid::Uuid::new_v4()));
+        let mut written = Vec::new();
+        for _ in 0..3 {
+            let mut config = HashMap::new();
+            config.insert("url".to_string(), json!(webhook.base_url.clone()));
+            let result = execute_sync(
+                SourceSpec::Api(ApiConfig::new(&feed.base_url, None).unwrap()),
+                DestinationSpec::Webhook {
+                    config,
+                    auth: AdapterAuth::None,
+                },
+                ExecuteOptions {
+                    idempotency_store_path: Some(store.clone()),
+                    ..Default::default()
+                },
+                &LineageStore::new(),
+            )
+            .await
+            .unwrap();
+            written.push((result.rows_written, result.rows_failed));
+        }
+        assert_eq!(written, [(1, 0), (0, 1), (1, 0)]);
+        let paths: Vec<String> = feed.requests().into_iter().map(|r| r.path).collect();
+        assert_eq!(
+            paths,
+            ["/?limit=500", "/?limit=500&after=1", "/?limit=500&after=1"]
+        );
+        let ledger = IdempotencyLedger::open(&store).unwrap();
+        let config = ApiConfig::new(&feed.base_url, None).unwrap();
+        let key = format!("webhook:{}", webhook.base_url);
+        assert_eq!(
+            ledger.cursor(&config.name(), &key).unwrap().as_deref(),
+            Some("2")
+        );
+        let _ = std::fs::remove_file(store);
     }
 
     #[tokio::test]

@@ -30,6 +30,8 @@ import sys
 import urllib.error
 import urllib.request
 
+from . import telemetry
+
 DEFAULT_STATE_PATH = os.path.join(os.path.expanduser("~"), ".pyreverseetl", "state.json")
 
 
@@ -132,7 +134,7 @@ class CLIInterface:
             workflow_id: Unique workflow identifier
             name: Human-readable workflow name
             source: Source connector type. One of the real, engine-backed
-                connectors ("postgres", "mysql", "s3") if this workflow will
+                connectors ("postgres", "mysql", "s3", "api") if this workflow will
                 ever be executed; anything else is fine for bookkeeping only.
             table: Source table name
             source_config: Real connection details for the source connector
@@ -232,6 +234,7 @@ class CLIInterface:
             "message": f"Activation created: {workflow_id} -> {destination}",
         }
 
+    @telemetry.watched("run a sync job")
     def execute_activation(
         self,
         activation_id: str,
@@ -338,7 +341,10 @@ class CLIInterface:
 
         source_config = dict(workflow.get("source_config") or {})
         source_config.setdefault("table", workflow.get("table"))
-        destination_config = activation.get("destination_config") or {}
+        source_config = telemetry.carried(workflow["source"], source_config)
+        destination_config = telemetry.carried(
+            activation["destination"], activation.get("destination_config") or {}
+        )
         consent_policy = activation.get("consent_policy")
         consent_policy_json = json.dumps(consent_policy) if consent_policy else None
         erasure_policy = activation.get("erasure_policy")
@@ -473,6 +479,52 @@ class CLIInterface:
             "message": f"Activation executed: {result.rows_written} rows written to {activation['destination']}",
         }
 
+    @telemetry.watched("replay refused rows")
+    def replay(
+        self,
+        activation_id: str,
+        dlq_store_path: str,
+        idempotency_store_path: str | None = None,
+        limit: int | None = None,
+    ) -> dict:
+        """Send what the activation's destination refused once more.
+
+        What arrives leaves the dead-letter queue. Erased people are removed
+        from it, and restricted ones are held back.
+        """
+        activation = self.activations.get(activation_id)
+        if activation is None:
+            return {"status": "error", "message": f"Activation '{activation_id}' not found"}
+        from . import _core
+
+        def policy(name):
+            value = activation.get(name)
+            return json.dumps(value) if value else None
+
+        try:
+            counts = json.loads(
+                _core.replay(
+                    activation["destination"],
+                    json.dumps(
+                        telemetry.carried(
+                            activation["destination"], activation.get("destination_config") or {}
+                        )
+                    ),
+                    dlq_store_path,
+                    idempotency_store_path,
+                    limit,
+                    policy("erasure_policy"),
+                    policy("restriction_policy"),
+                )
+            )
+        except Exception as e:  # noqa: BLE001 - the engine's own words
+            return {"status": "error", "activation_id": activation_id, "message": f"Replay failed: {e}"}
+        return {
+            "status": "success" if counts["failed"] == 0 else "partial_failure",
+            "activation_id": activation_id,
+            **counts,
+        }
+
     def get_run_status(self, run_id: str) -> dict:
         """Get status of an activation run.
 
@@ -574,6 +626,7 @@ class CLIInterface:
 
 def main():
     """Main CLI entry point."""
+    telemetry.start()
     cli = CLIInterface()
 
     if len(sys.argv) < 2:
@@ -722,6 +775,20 @@ def main():
             code = _activation_exit_code(cli, activation_id, result)
             if code:
                 sys.exit(code)
+
+        elif command == "replay":
+            # pyreverseetl replay <activation_id> --dlq-store F [--idempotency-store F] [--limit N]
+            dlq = _flag_value(sys.argv, "--dlq-store")
+            if len(sys.argv) < 3 or sys.argv[2].startswith("--") or not dlq:
+                print(json.dumps({"error": "replay needs an activation_id and --dlq-store"}))
+                sys.exit(2)
+            limit = _flag_value(sys.argv, "--limit")
+            result = cli.replay(
+                sys.argv[2], dlq, _flag_value(sys.argv, "--idempotency-store"), int(limit) if limit else None
+            )
+            print(json.dumps(result))
+            if result["status"] != "success":
+                sys.exit(1)
 
         elif command == "status":
             if len(sys.argv) < 3:
@@ -876,6 +943,7 @@ COMMANDS:
     create-workflow <workflow_id> <name> <source> [table] [--source-config <json|@file>]
         Create a new data workflow
         - workflow_id: Unique identifier (required)
+        - source: postgres, mysql, s3, or api for another product's feed
         - name: Human-readable name (required)
         - source: Source connector: postgres, mysql, or s3 to actually run
           (required)
@@ -981,6 +1049,10 @@ COMMANDS:
 
     list-activations
         List all activations
+
+    replay <activation_id> --dlq-store <file> [--idempotency-store <file>] [--limit <n>]
+        Send what the destination refused once more. What arrives leaves the
+        dead-letter queue. Exits 1 if anything was refused again.
 
     metrics [activation_id]
         Get activation metrics computed from real recorded runs

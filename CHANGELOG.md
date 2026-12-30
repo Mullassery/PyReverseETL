@@ -14,6 +14,31 @@ that didn't happen, gaps are left as gaps. For full detail, use
 
 ## [Unreleased]
 
+### Added
+- Source `api`: reads another product's events through its API instead of its database, and goes
+  on where the last run stopped.
+- `pyreverseetl replay <activation> --dlq-store F` sends what the destination refused once more.
+  Until now dead letters could only be looked at.
+- `/api/v1/transport/`: sync jobs, runs, replay and deliveries, with a token, a limit, and one
+  answer format. Off until `PYREVERSEETL_API_TOKEN` is set. The older routes are unchanged.
+- Errors, logs and traces over OpenTelemetry, for Datadog or any other tool that takes OTLP:
+  `pip install 'pyreverseetl[otel]'`. Off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set
+  (`docs/OBSERVABILITY.md`). A trace goes on into the products a sync reads from and writes to.
+- `schemas/shared`: the contracts between Squid-CRM, PyCustomerHub, PyOutreach and PyReverseETL,
+  who owns what, and `check.py`, which finds a product reaching into another.
+
+### Fixed
+- A sync started from Python stopped every other thread of that process until it was done, so
+  the API server answered nobody meanwhile.
+- The API server's `/workflows` and `/activations` showed stored passwords and tokens, without a
+  login. They are hidden now. **If that server could be reached by others, change those
+  credentials.**
+- The record of what was sent (`--idempotency-store`) used a hash that a newer Rust compiler
+  may change, after which every row would be sent again. It is SHA-256 now. Rows sent by
+  earlier versions are still recognised.
+- A Squid-CRM person's country calling code was dropped, so WhatsApp could not use their number.
+  Map it as `phone_calling_code` and `phone_country_code`.
+
 ## [3.11.0] - 2026-12-14
 
 ### Added
